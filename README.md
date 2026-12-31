@@ -1,8 +1,7 @@
+![Status: Under development](https://img.shields.io/badge/Status-Under%20development-ff6600.svg)
 [![CI](https://github.com/tseemann/phastaf/actions/workflows/CI.yml/badge.svg)](https://github.com/tseemann/phastaf/actions/workflows/CI.yml)
 [![License: GPL v3](https://img.shields.io/badge/License-GPL%20v3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
 ![Don't judge me](https://img.shields.io/badge/Language-Perl_5-steelblue.svg)
-
-:warning: **THIS SOFTWARE IS STILL IN VERY EARLY DEVELOPMENT!**
 
 # phastaf
 

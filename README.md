@@ -1,7 +1,9 @@
 ![Status: Under development](https://img.shields.io/badge/Status-Under%20development-ff6600.svg)
 [![CI](https://github.com/tseemann/phastaf/actions/workflows/CI.yml/badge.svg)](https://github.com/tseemann/phastaf/actions/workflows/CI.yml)
+[![GitHub release (latest by date)](https://img.shields.io/github/v/release/tseemann/phastaf)](https://github.com/tseemann/phastaf/releases)
 [![License: GPL v3](https://img.shields.io/badge/License-GPL%20v3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
 ![Don't judge me](https://img.shields.io/badge/Language-Perl_5-steelblue.svg)
+[![Bioconda Downloads](https://img.shields.io/conda/dn/bioconda/phastaf.svg)](https://anaconda.org/bioconda/phastaf)
 
 # phastaf
 

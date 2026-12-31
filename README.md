@@ -59,6 +59,16 @@ You will need to install all the dependencies manually:
 * any2fasta >= 0.4
 * sort (GNU or BSD)
 
+## Updating the database
+
+To build an updated DIAMOND database (or rebuild one compatible with your installed `diamond` version) from the [PHASTEST](https://phastest.ca/) prophage protein database:
+
+```bash
+wget "https://phastest.ca/download_file/prophage_virus" -O prophage_virus.faa
+diamond makedb --in prophage_virus.faa --db phastaf_custom
+phastaf --outdir out --db phastaf_custom.dmnd contigs.fna
+```
+
 ## Feedback
 
 Please file questions, bugs or ideas 

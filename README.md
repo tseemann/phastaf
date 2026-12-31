@@ -11,6 +11,34 @@ Identify phage regions in bacterial genomes for masking purposes
 
 ## Introduction
 
+<img src="phastaf-logo.jpg" alt="phastaf logo" width="456" align="right" />
+
+Prophages (bacteriophages integrated into bacterial chromosomes) are mobile
+genetic elements that frequently integrate, excise, move between genomic loci,
+and undergo rapid horizontal gene transfer and homologous recombination.
+Because prophages evolve independently of vertical clonal inheritance — and
+often exist in multiple similar copies within the same genome — they are a
+major source of noise in reference-based bacterial SNP-calling and
+phylogenomic pipelines. Short reads can mis-map across homologous phage
+sequences, while recent recombination or phage acquisition introduces dense
+clusters of polymorphic sites that inflate pairwise SNP distances, create
+false-positive variant calls, and distort phylogenetic trees and outbreak
+transmission analyses.
+
+Masking prophage regions on the reference genome before or during core-genome
+SNP calling (for example with `snippy-core --mask` or `bedtools maskfasta`)
+helps eliminate these artefacts and produces cleaner, more accurate
+phylogenies. However, full-featured prophage annotation servers are often slow,
+web-only, or difficult to automate in local high-throughput workflows when all
+you need are approximate coordinates for masking.
+
+`phastaf` is a fast, lightweight command-line tool built specifically for this
+purpose. It converts your input genome (FASTA, GenBank, or GFF) with
+`any2fasta`, searches it against a compact phage protein database using
+`diamond blastx`, and merges nearby hits with `bedtools merge` to output a
+standard BED file (`phage.bed`) ready to plug straight into your SNP-calling
+pipeline.
+
 ## Quick Start
 
 ```bash

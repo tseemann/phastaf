@@ -86,3 +86,19 @@ setup() {
   [[ -s "$out/phage.bed" ]]
   grep -q "^AE004092" "$out/phage.bed"
 }
+
+@test "No phage hits produces empty phage.bed" {
+  in="$BATS_TEST_TMPDIR/nophage.fna"
+  out="$BATS_TEST_TMPDIR/nophage_out"
+  printf ">nophage\nACGTACGTACGTACGTACGTACGTACGTACGTACGTACGT\n" > "$in"
+  run -0 $exe --cpus 0 --outdir "$out" "$in"
+  [[ "$output" =~ "No phage hits found" ]]
+  [[ -f "$out/phage.bed" ]]
+  [[ ! -s "$out/phage.bed" ]]
+}
+
+@test "Fail cleanly when diamond fails (bad --db)" {
+  out="$BATS_TEST_TMPDIR/baddb_out"
+  run ! $exe --cpus 0 --db "$BATS_TEST_TMPDIR/missing.dmnd" --outdir "$out" scer_c8_easy1.fasta
+  [[ "$output" =~ "Error" ]]
+}

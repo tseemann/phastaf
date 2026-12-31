@@ -13,7 +13,7 @@ use POSIX qw(strftime);
 
 # Globals
 my $EXE = basename($PROGRAM_NAME);
-my $VERSION = "0.1.0";
+my $VERSION = "0.1.1";
 my $AUTHOR = "Torsten Seemann et al";
 my $URL = "https://github.com/tseemann/phastaf";
 my $APPDIR = realpath( "$FindBin::RealBin/.." );
@@ -105,7 +105,13 @@ write_tsv($bed1, $tab);
 
 # merge regions
 my $bed2 = "phage.bed";
-run_cmd("bedtools merge -i $bed1 -d $igff -c 1 -o count > $bed2");
+if (@$tab) {
+  run_cmd("bedtools merge -i $bed1 -d $igff -c 1 -o count > $bed2");
+}
+else {
+  msg("No phage hits found");
+  write_tsv($bed2, []);
+}
 msg("Wrote: $bed2");
 
 # END MAIN PROGRAM
@@ -181,7 +187,8 @@ sub run_cmd {
 
   $cmd = "($cmd) 2>&1 | sed 's/^/$label/' | tee -a $LOGFILE";
   msg("Running: $cmd");
-  system($cmd)==0 or err("Error $? running command: $!");
+  system('bash', '-o', 'pipefail', '-c', $cmd) == 0
+    or err("Error " . ($? >> 8) . " running command: $cmd");
 }
 
 #----------------------------------------------------------------------

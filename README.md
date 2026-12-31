@@ -31,35 +31,11 @@ AE004092.2	1773338	1786887	370.4
 
 ## Installation
 
-### Homebrew
-
-```
-brew install brewsci/bio/phastaf  # COMING SOON
-phastaf --check
-```
-Using Homebrew will install all the dependencies for you: 
-[Linux](http://linuxbrew.sh) or [MacOS](http://brew.sh)
-
-### Conda
-
-```
-conda install -c bioconda phastaf  # COMING SOON
+```bash
+conda install -c conda-forge -c bioconda phastaf
 phastaf --check
 ```
 Learn more about [Bioconda](https://bioconda.github.io/).
-
-### Source
-
-```
-git clone https://github.com/tseemann/phastaf.git
-./phastaf/bin/phastaf --help
-./phastaf/bin/phastaf --check
-```
-You will need to install all the dependencies manually:
-* diamond >= 0.9
-* bedtools >= 2.0
-* any2fasta >= 0.4
-* sort (GNU or BSD)
 
 ## Updating the database
 
@@ -82,7 +58,7 @@ to the [Issue Tracker](https://github.com/tseemann/phastaf/issues)
 
 ## Citation
 
-T.Seemann et al., _Phastaf_ *Github* https://github.com/tseemann/phastaf
+T.Seemann et al., _Phastaf_ **Github** https://github.com/tseemann/phastaf
 
 ## Authors
 

@@ -274,7 +274,7 @@ sub setOptions {
     {OPT=>"help",       VAR=>\&usage,                    DESC=>"This help"},
     {OPT=>"version!",   VAR=>\&version,                  DESC=>"Print version and exit"},
     {OPT=>"check!",     VAR=>\&check_deps,               DESC=>"Check dependencies are installed"},
-    {OPT=>"force!",     VAR=>\$force,     DEFAULT=>0,    DESC=>"Force overwite of existing output folder"},
+    {OPT=>"force!",     VAR=>\$force,     DEFAULT=>0,    DESC=>"Force overwrite of existing output folder"},
     {OPT=>"keepfiles!", VAR=>\$keepfiles, DEFAULT=>0,    DESC=>"Keep intermediate files"},
     {OPT=>"outdir=s",   VAR=>\$outdir,    DEFAULT=>'',   DESC=>"Output folder"},
     {OPT=>"db=s",       VAR=>\$db,        DEFAULT=>$DBFILE,  DESC=>"Diamond database of phage proteins"},

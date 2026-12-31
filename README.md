@@ -75,10 +75,10 @@ T.Seemann et al., _Phastaf_ *Github* https://github.com/tseemann/phastaf
 
 ## Authors
 
-* Torsten Seemann
-* Jake Lacey
-* Sharif Shaaban
-* Federica Palma 
+* [Torsten Seemann](https://github.com/tseemann)
+* [Jake Lacey](https://github.com/JA-Lacey)
+* [Sharif Shaaban](https://github.com/SharifShaaban)
+* [Federica Palma](https://github.com/fedex88)
 * Rebecca Ji Bengtsson
-* Nabil-Fareed Alikhan
-* Carlus Deneke
+* [Nabil-Fareed Alikhan](https://github.com/happykhan)
+* [Carlus Deneke](https://github.com/crarlus)

@@ -71,7 +71,7 @@ to the [Issue Tracker](https://github.com/tseemann/phastaf/issues)
 
 ## Citation
 
-Not published yet.
+T.Seemann et al., _Phastaf_ *Github* https://github.com/tseemann/phastaf
 
 ## Authors
 

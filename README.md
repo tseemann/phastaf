@@ -91,6 +91,16 @@ AAACTTAAAAATAATATCGATGTTATCCATAGTAACCTCGACTCTATCTATCAATTGCTTAACTATCCTA...
 
 See [BENCHMARKING.md](BENCHMARKING.md) for the 78-genome Philympics evaluation used to select these defaults.
 
+## Output
+
+Results are written to **stdout** and progress/logging messages are written to **stderr**. Use `--outfmt` to choose the output format:
+
+| `--outfmt` | Format | Coordinates | Details |
+|---|---|---|---|
+| `bed` *(default)* | **BED4** | 0-based, half-open `[start, end)` | Tab-separated columns `chrom`, `start`, `end`, `hits` (distinct phage hit loci). Emitted without header lines for direct use with `bedtools` and `snippy-core --mask`. |
+| `gff` | **GFF3** | 1-based, closed `[start, end]` | Starts with `##gff-version 3`; features have source `phastaf:<version>`, type `prophage`, score `hits`, and attributes `ID=phage_<n>;hits=<hits>`. |
+| `fasta` | **FASTA** | 0-based, half-open `[start, end)` | Nucleotide sequences of each predicted region extracted via `bedtools getfasta`, with headers formatted as `><chrom>:<start>-<end>`. |
+
 ## Updating the database
 
 To download and format the latest [PHASTEST](https://phastest.ca/) prophage protein database (or rebuild the database for your installed `diamond` version):

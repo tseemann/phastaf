@@ -40,66 +40,76 @@ setup() {
   [[ "$output" =~ "Unknown option" ]]
 }
 
-@test "Missing --outdir" {
-  run ! $exe scer_c8_easy1.fasta
-  [[ "$output" =~ "--outdir" ]]
+@test "Missing input file" {
+  run ! $exe --cpus 1
+  [[ "$output" =~ "input sequence file" ]]
 }
 
 @test "Invalid --cpus" {
-  run ! $exe --outdir "$BATS_TEST_TMPDIR/out" --cpus -1 scer_c8_easy1.fasta
+  run ! $exe --cpus -1 scer_c8_easy1.fasta
   [[ "$output" =~ "Invalid --cpus" ]]
 }
 
-@test "Existing --outdir without --force" {
-  out="$BATS_TEST_TMPDIR/existing"
-  mkdir -p "$out"
-  run ! $exe --outdir "$out" scer_c8_easy1.fasta
-  [[ "$output" =~ "--force" ]]
+@test "Invalid --outfmt" {
+  run ! $exe --outfmt vcf scer_c8_easy1.fasta
+  [[ "$output" =~ "Invalid --outfmt" ]]
 }
 
-@test "Run on FASTA (scer_c8_easy1.fasta)" {
-  out="$BATS_TEST_TMPDIR/easy1"
-  run -0 $exe --cpus 0 --outdir "$out" scer_c8_easy1.fasta
-  [[ -s "$out/phage.bed" ]]
-  [[ -s "$out/phastaf.log" ]]
-  grep -q "^scer_c8_easy_1_prophage_NC001416" "$out/phage.bed"
+@test "Run on FASTA (scer_c8_easy1.fasta) to stdout, logs to stderr" {
+  run -0 --separate-stderr $exe --cpus 0 scer_c8_easy1.fasta
+  [[ -n "$output" ]]
+  [[ "${lines[0]}" =~ ^scer_c8_easy_1_prophage_NC001416 ]]
+  [[ ! "$output" =~ "[phastaf]" ]]
+  [[ "$stderr" =~ "[phastaf]" ]]
 }
 
-@test "Overwrite existing --outdir with --force" {
-  out="$BATS_TEST_TMPDIR/forced"
-  mkdir -p "$out"
-  run -0 $exe --force --cpus 0 --outdir "$out" scer_c8_easy1.fasta
-  [[ "$output" =~ "Forced overwrite" ]]
-  [[ -s "$out/phage.bed" ]]
+@test "Output format GFF3 (--outfmt gff)" {
+  run -0 --separate-stderr $exe --cpus 0 scer_c8_easy1.fasta
+  bed_line="${lines[0]}"
+  run -0 --separate-stderr $exe --cpus 0 --outfmt gff scer_c8_easy1.fasta
+  [[ "${lines[0]}" == "##gff-version 3" ]]
+  [[ ! "$output" =~ "[phastaf]" ]]
+  [[ "$stderr" =~ "[phastaf]" ]]
+  read -r bchr bstart bend bhits <<< "$bed_line"
+  read -r gchr gsrc gtype gstart gend gscore gstrand gphase gattr <<< "${lines[1]}"
+  [[ "$gchr" == "$bchr" ]]
+  [[ "$gsrc" == "phastaf" ]]
+  [[ "$gtype" == "prophage" ]]
+  [[ "$gstart" -eq $((bstart + 1)) ]]
+  [[ "$gend" -eq "$bend" ]]
+  [[ "$gscore" == "$bhits" ]]
+  [[ "$gattr" == "ID=phage_1;hits=$bhits" ]]
 }
 
-@test "Run on FASTA (AE004092.2.fna)" {
-  out="$BATS_TEST_TMPDIR/ae004092_fna"
-  run -0 $exe --cpus 0 --outdir "$out" AE004092.2.fna
-  [[ -s "$out/phage.bed" ]]
-  grep -q "^AE004092.2" "$out/phage.bed"
+@test "Output format FASTA (--outfmt fasta)" {
+  run -0 --separate-stderr $exe --cpus 0 scer_c8_easy1.fasta
+  bed_line="${lines[0]}"
+  run -0 --separate-stderr $exe --cpus 0 --outfmt fasta scer_c8_easy1.fasta
+  [[ ! "$output" =~ "[phastaf]" ]]
+  [[ "$stderr" =~ "[phastaf]" ]]
+  read -r bchr bstart bend bhits <<< "$bed_line"
+  [[ "${lines[0]}" == ">${bchr}:${bstart}-${bend}" ]]
+  seq="${lines[1]}"
+  [[ "${#seq}" -eq $((bend - bstart)) ]]
 }
 
-@test "Run on GenBank (AE004092.2.gbk)" {
-  out="$BATS_TEST_TMPDIR/ae004092_gbk"
-  run -0 $exe --cpus 0 --outdir "$out" AE004092.2.gbk
-  [[ -s "$out/phage.bed" ]]
-  grep -q "^AE004092" "$out/phage.bed"
-}
-
-@test "No phage hits produces empty phage.bed" {
+@test "No phage hits produces empty BED, header-only GFF3, and empty FASTA" {
   in="$BATS_TEST_TMPDIR/nophage.fna"
-  out="$BATS_TEST_TMPDIR/nophage_out"
   printf ">nophage\nACGTACGTACGTACGTACGTACGTACGTACGTACGTACGT\n" > "$in"
-  run -0 $exe --cpus 0 --outdir "$out" "$in"
-  [[ "$output" =~ "No phage hits found" ]]
-  [[ -f "$out/phage.bed" ]]
-  [[ ! -s "$out/phage.bed" ]]
+
+  run -0 --separate-stderr $exe --cpus 0 "$in"
+  [[ -z "$output" ]]
+  [[ "$stderr" =~ "No phage hits found" ]]
+
+  run -0 --separate-stderr $exe --cpus 0 --outfmt gff "$in"
+  [[ "$output" == "##gff-version 3" ]]
+
+  run -0 --separate-stderr $exe --cpus 0 --outfmt fasta "$in"
+  [[ -z "$output" ]]
 }
 
 @test "Fail cleanly when diamond fails (bad --db)" {
-  out="$BATS_TEST_TMPDIR/baddb_out"
-  run ! $exe --cpus 0 --db "$BATS_TEST_TMPDIR/missing.dmnd" --outdir "$out" scer_c8_easy1.fasta
+  run ! $exe --cpus 0 --db "$BATS_TEST_TMPDIR/missing.dmnd" scer_c8_easy1.fasta
   [[ "$output" =~ "Error" ]]
 }
 
@@ -110,4 +120,16 @@ setup() {
   PHASTAF_DB_URL="file://$faa" run -0 $exe --updatedb --cpus 1 --db "$newdb"
   [[ "$output" =~ "Updated database" ]]
   [[ -s "$newdb" ]]
+}
+
+@test "Run on FASTA (AE004092.2.fna)" {
+  run -0 --separate-stderr $exe --cpus 0 AE004092.2.fna
+  [[ "${lines[0]}" =~ ^AE004092\.2 ]]
+  [[ ! "$output" =~ "[phastaf]" ]]
+}
+
+@test "Run on GenBank (AE004092.2.gbk)" {
+  run -0 --separate-stderr $exe --cpus 0 AE004092.2.gbk
+  [[ "${lines[0]}" =~ ^AE004092 ]]
+  [[ ! "$output" =~ "[phastaf]" ]]
 }

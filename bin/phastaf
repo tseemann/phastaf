@@ -13,15 +13,13 @@ use POSIX qw(strftime);
 
 # Globals
 my $EXE = basename($PROGRAM_NAME);
-my $VERSION = "0.1.1";
+my $VERSION = "0.1.2";
 my $AUTHOR = "Torsten Seemann et al";
 my $URL = "https://github.com/tseemann/phastaf";
 my $APPDIR = realpath( "$FindBin::RealBin/.." );
 my $DBDIR = realpath( "$APPDIR/db" );
 my $DBFILE = File::Spec->catfile($DBDIR, "phastaf.dmnd");
 my $DBURL = $ENV{PHASTAF_DB_URL} || "https://phastest.ca/download_file/prophage_virus";
-my $LOGTMP = File::Temp->new();
-my $LOGFILE = $LOGTMP->filename;
 
 my @CMDLINE = ($0, @ARGV);    # save this for printing to log later
 my $t0 = time;                # basetime to measure running duration
@@ -36,7 +34,7 @@ my %VERSION = (
 my @DIAMOND_COLS = qw(qseqid qstart qend sseqid pident);
 
 # Options
-my(@Options, $version, $cpus, $outdir, $force,
+my(@Options, $version, $cpus, $outfmt,
              $db, $keepfiles, $mingenes, $igff, $updatedb);
 setOptions();
 
@@ -60,35 +58,33 @@ $cpus > 0 or err("Invalid --cpus $cpus");
 # Update database if requested
 update_db($db) if $updatedb;
 
-$outdir or err("Please specify output folder with --outdir");
+$outfmt = lc($outfmt);
+my %OUTFMT = map { $_ => 1 } qw(bed gff fasta);
+$OUTFMT{$outfmt} or err("Invalid --outfmt '$outfmt' (must be one of: bed, gff, fasta)");
+
+@ARGV or err("Please specify an input sequence file");
+my $input = shift @ARGV;
+$input = File::Spec->rel2abs($input) unless $input eq '-';
 
 # Check deps
 check_deps();
 
-# Make output folder
-make_folder($outdir);
-$outdir = File::Spec->rel2abs($outdir);
-my $input = File::Spec->rel2abs(shift @ARGV);
-
-# Switch to output folder
-msg("Changing into folder: $outdir");
+# Switch to temp working folder
 my $cwd = getcwd();
-chdir($outdir);
-
-# Switch to permanent logfile
-my $real_log = "$EXE.log";
-copy($LOGFILE, $real_log);
-$LOGFILE = $real_log;
+my $tmpdir = File::Temp->newdir(CLEANUP => !$keepfiles);
+END { chdir($cwd) if defined $cwd; }
+msg("Using temp folder: $tmpdir");
+chdir($tmpdir) or err("Could not change into temp folder: $tmpdir");
 
 # .........................................................................
 # MAIN PROGRAM
 
 my $fasta = "contigs.fna";
-run_cmd("any2fasta $input > $fasta");
+run_cmd("any2fasta '$input' > $fasta");
 
 my $coords = "diamond.coords";
-run_cmd("diamond blastx --threads $cpus --query $fasta --db $db --id 75"
-       ." --outfmt 6 @DIAMOND_COLS -k 0 --evalue 1E-6 --query-gencode 11 > $coords"); 
+run_cmd("diamond blastx --threads $cpus --query $fasta --db '$db' --id 75"
+       ." --outfmt 6 @DIAMOND_COLS -k 0 --evalue 1E-6 --query-gencode 11 > $coords");
 
 # convert diamond to BED
 my $tab = read_tsv($coords);
@@ -117,7 +113,30 @@ else {
   msg("No phage hits found");
   write_tsv($bed2, []);
 }
-msg("Wrote: $bed2");
+
+my $outfile = $bed2;
+if ($outfmt eq 'gff') {
+  $outfile = "phage.gff";
+  write_gff($bed2, $outfile);
+}
+elsif ($outfmt eq 'fasta') {
+  $outfile = "phage.fasta";
+  if (@$tab) {
+    run_cmd("bedtools getfasta -fi $fasta -bed $bed2 -fo $outfile");
+  }
+  else {
+    write_lines($outfile);
+  }
+}
+
+# write final output to STDOUT
+open my $OUT, '<', $outfile or err("Could not open $outfile: $!");
+while (<$OUT>) {
+  print STDOUT $_;
+}
+close $OUT;
+
+msg("Kept temp files in: $tmpdir") if $keepfiles;
 
 # END MAIN PROGRAM
 # .........................................................................
@@ -199,23 +218,6 @@ sub update_db {
 }
 
 #----------------------------------------------------------------------
-sub make_folder {
-  my($outdir) = @_;
-  $outdir or err("make_folder() provided undefined path");
-  if (-d $outdir) {
-    if ($force) {
-      msg("Forced overwrite of existing --outdir $outdir");
-    }
-    else {
-      err("Folder '$outdir' already exists. Try using --force");
-    }
-  }
-  else {
-    make_path($outdir);
-  }
-}
-
-#----------------------------------------------------------------------
 sub run_cmd {
   my($cmd, $label) = @_;
 
@@ -225,7 +227,7 @@ sub run_cmd {
   }
   $label = "[$label] " if defined $label and $label ne '';
 
-  $cmd = "($cmd) 2>&1 | sed 's/^/$label/' | tee -a $LOGFILE";
+  $cmd = "($cmd) 2>&1 | sed 's/^/$label/' >&2";
   msg("Running: $cmd");
   system('bash', '-o', 'pipefail', '-c', $cmd) == 0
     or err("Error " . ($? >> 8) . " running command: $cmd");
@@ -243,11 +245,7 @@ sub find_exe {
 
 #----------------------------------------------------------------------
 sub msg {
-  my $msg = "[$EXE] @_\n";
-  print STDERR $msg;
-  open my $log, '>>', $LOGFILE;
-  print $log $msg;
-  close $log;
+  print STDERR "[$EXE] @_\n";
 }
 
 #----------------------------------------------------------------------
@@ -311,6 +309,24 @@ sub write_lines {
 }
 
 #----------------------------------------------------------------------
+sub write_gff {
+  my($bedfile, $gfffile) = @_;
+  my $rows = read_tsv($bedfile);
+  open my $GFF, '>', $gfffile or err("Could not write to $gfffile");
+  print $GFF "##gff-version 3\n";
+  my $n = 0;
+  for my $r (@$rows) {
+    $n++;
+    my($chr, $start, $end, $hits) = @$r;
+    print $GFF join("\t",
+      $chr, $EXE, 'prophage', $start + 1, $end,
+      $hits, '.', '.', "ID=phage_$n;hits=$hits"
+    ), "\n";
+  }
+  close $GFF;
+}
+
+#----------------------------------------------------------------------
 # Option setting routines
 
 sub setOptions {
@@ -322,9 +338,8 @@ sub setOptions {
     {OPT=>"version!",   VAR=>\&version,                  DESC=>"Print version and exit"},
     {OPT=>"check!",     VAR=>\&check_deps,               DESC=>"Check dependencies are installed"},
     {OPT=>"updatedb!",  VAR=>\$updatedb,  DEFAULT=>0,    DESC=>"Download and format latest phage database"},
-    {OPT=>"force!",     VAR=>\$force,     DEFAULT=>0,    DESC=>"Force overwrite of existing output folder"},
-    {OPT=>"keepfiles!", VAR=>\$keepfiles, DEFAULT=>0,    DESC=>"Keep intermediate files"},
-    {OPT=>"outdir=s",   VAR=>\$outdir,    DEFAULT=>'',   DESC=>"Output folder"},
+    {OPT=>"keepfiles!", VAR=>\$keepfiles, DEFAULT=>0,    DESC=>"Keep intermediate temp files"},
+    {OPT=>"outfmt=s",   VAR=>\$outfmt,    DEFAULT=>'bed', DESC=>"Output format: bed, gff, fasta"},
     {OPT=>"db=s",       VAR=>\$db,        DEFAULT=>$DBFILE,  DESC=>"Diamond database of phage proteins"},
     {OPT=>"cpus=i",     VAR=>\$cpus,      DEFAULT=>1, DESC=>"Number of CPUs to use (0=ALL)"},
     {OPT=>"igff=i",     VAR=>\$igff,      DEFAULT=>2000, DESC=>"Intergenic fuzz factor"},
@@ -352,7 +367,7 @@ sub usage {
   select STDERR if $exitcode; # write to STDERR if exitcode is error
 
   print "SYNOPSIS\n  Find phage regions in bacterial genomes\n";
-  print "USAGE\n  $EXE [options] --outdir OUTDIR contigs.{fna,gbk,gff}[.gz]\n";
+  print "USAGE\n  $EXE [options] contigs.{fna,gbk,gff}[.gz] > phage.bed\n";
   foreach (@Options) {
     if (ref) {
       my $def = $_->{DEFAULT};

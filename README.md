@@ -48,13 +48,20 @@ TTGTTGATATTCTGTTTTTTCTTTTTTAGTTTTCCACATGAAAAATAGTTGAAAACAATAGCGGTGTCCC
 CTTAAAATGGCTTTTCCACAGGTTGTGGAGAACCCAAATTAACAGTGTTAATTTATTTTCCACAGGTTGT
 GGAAAAACTAACTATTATCCATCGTTCTGTGGAAAACTAGAATAGTTTATGGTAGAATAGTTCTAGAATT
 
-% phastaf --outdir out contigs.fna
+% phastaf contigs.fna > phage.bed
 
-% cat out/phage.bed
+% cat phage.bed
 AE004092.2	529586	570503	370.1
 AE004092.2	778519	821003	370.2
 AE004092.2	1189119	1222648	370.3
 AE004092.2	1773338	1786887	370.4
+```
+
+Use `--outfmt` to write phage regions to stdout as `bed` (default), `gff` (GFF3), or `fasta` (extracted DNA sequences); logging messages are written to stderr:
+
+```bash
+% phastaf --outfmt gff contigs.fna > phage.gff
+% phastaf --outfmt fasta contigs.fna > phage.fasta
 ```
 
 ## Installation
@@ -77,7 +84,7 @@ Or save to a custom location with `--db`:
 
 ```bash
 phastaf --updatedb --db /path/to/phastaf.dmnd
-phastaf --outdir out --db /path/to/phastaf.dmnd contigs.fna
+phastaf --db /path/to/phastaf.dmnd contigs.fna > phage.bed
 ```
 
 ## Alternatives

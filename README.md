@@ -61,12 +61,14 @@ GGAAAAACTAACTATTATCCATCGTTCTGTGGAAAACTAGAATAGTTTATGGTAGAATAGTTCTAGAATT
 AE004092.2	529629	568502	33
 AE004092.2	775788	818669	40
 AE004092.2	1189314	1225230	36
-```
 
-Use `--outfmt` to write phage regions to stdout as `bed` (default), `gff` (GFF3), or `fasta` (extracted DNA sequences); logging messages are written to stderr:
-
-```bash
 % phastaf --outfmt gff contigs.fna > phage.gff
+
+% cat phage.gff
+##gff-version 3
+AE004092.2	phastaf	prophage	529630	568502	33	.	.	ID=phage_1;hits=33
+AE004092.2	phastaf	prophage	775789	818669	40	.	.	ID=phage_2;hits=40
+AE004092.2	phastaf	prophage	1189315	1225230	36	.	.	ID=phage_3;hits=36
 
 % phastaf --outfmt fasta contigs.fna | head -n 2
 >AE004092.2:529629-568502

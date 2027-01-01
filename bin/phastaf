@@ -439,20 +439,23 @@ sub setOptions {
   use Getopt::Long;
 
   @Options = (
-    "OPTIONS",
+    "GENERAL",
     {OPT=>"help",       VAR=>\&usage,                    DESC=>"This help"},
     {OPT=>"version!",   VAR=>\&version,                  DESC=>"Print version and exit"},
     {OPT=>"check!",     VAR=>\&check_deps,               DESC=>"Check dependencies are installed"},
+    {OPT=>"cpus=i",     VAR=>\$cpus,      DEFAULT=>1,    DESC=>"Number of CPUs to use (0=ALL)"},
+    "DATABASE",
+    {OPT=>"db=s",       VAR=>\$db,        DEFAULT=>$DBFILE, DESC=>"Diamond database of phage proteins"},
     {OPT=>"updatedb!",  VAR=>\$updatedb,  DEFAULT=>0,    DESC=>"Download and format latest phage database"},
-    {OPT=>"keepfiles!", VAR=>\$keepfiles, DEFAULT=>0,    DESC=>"Keep intermediate temp files"},
+    "OUTPUT",
     {OPT=>"outfmt=s",   VAR=>\$outfmt,    DEFAULT=>'bed', DESC=>"Output format: bed, gff, fasta"},
-    {OPT=>"db=s",       VAR=>\$db,        DEFAULT=>$DBFILE,  DESC=>"Diamond database of phage proteins"},
-    {OPT=>"cpus=i",     VAR=>\$cpus,      DEFAULT=>1, DESC=>"Number of CPUs to use (0=ALL)"},
-    {OPT=>"minid=i",    VAR=>\$minid,     DEFAULT=>40, DESC=>"Minimum % identity for DIAMOND hits"},
+    {OPT=>"keepfiles!", VAR=>\$keepfiles, DEFAULT=>0,    DESC=>"Keep intermediate temp files"},
+    "FILTERING",
+    {OPT=>"minid=i",    VAR=>\$minid,     DEFAULT=>40,   DESC=>"Minimum % identity for DIAMOND hits"},
     {OPT=>"igff=i",     VAR=>\$igff,      DEFAULT=>5000, DESC=>"Intergenic fuzz factor"},
-    {OPT=>"mingenes=i", VAR=>\$mingenes,  DEFAULT=>8, DESC=>"Minimum genes in cluster"},
+    {OPT=>"mingenes=i", VAR=>\$mingenes,  DEFAULT=>8,    DESC=>"Minimum genes in cluster"},
     {OPT=>"edge=i",     VAR=>\$edge,      DEFAULT=>1000, DESC=>"Rescue truncated phage within N bp of contig end (0=off)"},
-    {OPT=>"flank=i",    VAR=>\$flank,     DEFAULT=>0, DESC=>"Extend phage regions by N bp on each side"},
+    {OPT=>"flank=i",    VAR=>\$flank,     DEFAULT=>0,    DESC=>"Extend phage regions by N bp on each side"},
   );
 
   ! @ARGV && usage(1);

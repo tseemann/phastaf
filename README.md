@@ -1,4 +1,3 @@
-![Status: Under development](https://img.shields.io/badge/Status-Under%20development-ff6600.svg)
 [![CI](https://github.com/tseemann/phastaf/actions/workflows/CI.yml/badge.svg)](https://github.com/tseemann/phastaf/actions/workflows/CI.yml)
 [![GitHub release (latest by date)](https://img.shields.io/github/v/release/tseemann/phastaf)](https://github.com/tseemann/phastaf/releases)
 [![License: GPL v3](https://img.shields.io/badge/License-GPL%20v3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)

@@ -67,13 +67,30 @@ Learn more about [Bioconda](https://bioconda.github.io/).
 
 ## Updating the database
 
-To build an updated DIAMOND database (or rebuild one compatible with your installed `diamond` version) from the [PHASTEST](https://phastest.ca/) prophage protein database:
+To download and format the latest [PHASTEST](https://phastest.ca/) prophage protein database (or rebuild the database for your installed `diamond` version):
 
 ```bash
-wget "https://phastest.ca/download_file/prophage_virus" -O prophage_virus.faa
-diamond makedb --in prophage_virus.faa --db phastaf_custom
-phastaf --outdir out --db phastaf_custom.dmnd contigs.fna
+phastaf --updatedb
 ```
+
+Or save to a custom location with `--db`:
+
+```bash
+phastaf --updatedb --db /path/to/phastaf.dmnd
+phastaf --outdir out --db /path/to/phastaf.dmnd contigs.fna
+```
+
+## Alternatives
+
+If you need higher accuracy, precise prophage boundary demarcation, or full phage annotation, consider these more feature-rich tools:
+
+* [geNomad](https://github.com/apcamargo/genomad) — fast, accurate provirus and plasmid detection using marker protein profiles and a neural network
+* [PhiSpy](https://github.com/linsalrob/PhiSpy) — prophage finder combining homology and sequence-composition features (requires GenBank input)
+* [PhageBoost](https://github.com/ku-cbd/PhageBoost) — fast, database-free machine-learning prophage detector for bacterial WGS pipelines
+* [DEPhT](https://github.com/chg60/DEPhT) — fast CLI prophage finder with boundary refinement
+* [PIDE](https://github.com/chyghy/PIDE) — ESM-2 protein language model prophage island detector
+* [PHASTEST](https://phastest.ca/) — web server and local Docker pipeline for detailed prophage annotation and visualization
+* [Gubbins](https://github.com/nickjcroucher/gubbins) / [ClonalFrameML](https://github.com/xavierdidelot/ClonalFrameML) — statistical recombination/phage masking directly from core-genome alignments
 
 ## Feedback
 

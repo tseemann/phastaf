@@ -102,3 +102,12 @@ setup() {
   run ! $exe --cpus 0 --db "$BATS_TEST_TMPDIR/missing.dmnd" --outdir "$out" scer_c8_easy1.fasta
   [[ "$output" =~ "Error" ]]
 }
+
+@test "Update database with --updatedb" {
+  faa="$BATS_TEST_TMPDIR/mock_phage.faa"
+  newdb="$BATS_TEST_TMPDIR/custom_db/phastaf.dmnd"
+  printf ">phage_prot_1\nMKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQAPILSRVGDGTQDNLSGAEKAVQVKVKALPDAQFEVVHSLAKWKRQQIAAALE\n" > "$faa"
+  PHASTAF_DB_URL="file://$faa" run -0 $exe --updatedb --cpus 1 --db "$newdb"
+  [[ "$output" =~ "Updated database" ]]
+  [[ -s "$newdb" ]]
+}

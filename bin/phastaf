@@ -18,7 +18,8 @@ my $AUTHOR = "Torsten Seemann et al";
 my $URL = "https://github.com/tseemann/phastaf";
 my $APPDIR = realpath( "$FindBin::RealBin/.." );
 my $DBDIR = realpath( "$APPDIR/db" );
-my $DBFILE = realpath( "$DBDIR/phastaf.dmnd" );
+my $DBFILE = File::Spec->catfile($DBDIR, "phastaf.dmnd");
+my $DBURL = $ENV{PHASTAF_DB_URL} || "https://phastest.ca/download_file/prophage_virus";
 my $LOGTMP = File::Temp->new();
 my $LOGFILE = $LOGTMP->filename;
 
@@ -36,7 +37,7 @@ my @DIAMOND_COLS = qw(qseqid qstart qend sseqid pident);
 
 # Options
 my(@Options, $version, $cpus, $outdir, $force,
-             $db, $keepfiles, $mingenes, $igff);
+             $db, $keepfiles, $mingenes, $igff, $updatedb);
 setOptions();
 
 # Say hello
@@ -53,9 +54,13 @@ my $CORES = num_cpus();
 msg("Machine has $CORES CPU cores");
 
 # Check options
-$outdir or err("Please specify output folder with --outdir");
 $cpus ||= $CORES;  # if cpus==0 use all available
 $cpus > 0 or err("Invalid --cpus $cpus");
+
+# Update database if requested
+update_db($db) if $updatedb;
+
+$outdir or err("Please specify output folder with --outdir");
 
 # Check deps
 check_deps();
@@ -156,6 +161,41 @@ sub check_deps {
     }
   }
   exit(0) if $exit;
+}
+
+#----------------------------------------------------------------------
+sub update_db {
+  my($target) = @_;
+  $target .= '.dmnd' unless $target =~ m/\.dmnd$/i;
+  my $dbdir = dirname($target);
+  make_path($dbdir) unless -d $dbdir;
+  -w $dbdir or err("Cannot write to database folder: $dbdir");
+  find_exe('diamond') or err("Could not find 'diamond' - please install it.");
+
+  my $tmpdir = File::Temp->newdir(CLEANUP => 1);
+  my $faa = File::Spec->catfile($tmpdir, "prophage_virus.faa");
+  my $tmpdb = File::Spec->catfile($tmpdir, "phastaf.dmnd");
+
+  msg("Downloading latest phage database from: $DBURL");
+  if (find_exe('curl')) {
+    run_cmd("curl -fSL '$DBURL' -o '$faa'", 'curl');
+  }
+  elsif (find_exe('wget')) {
+    run_cmd("wget -O '$faa' '$DBURL'", 'wget');
+  }
+  else {
+    err("Could not find 'curl' or 'wget' to download database");
+  }
+
+  -s $faa or err("Downloaded database file is empty: $faa");
+
+  msg("Formatting DIAMOND database: $target");
+  run_cmd("diamond makedb --threads $cpus --in '$faa' --db '$tmpdb'", 'diamond');
+  -s $tmpdb or err("Failed to create DIAMOND database: $tmpdb");
+
+  move($tmpdb, $target) or err("Could not move '$tmpdb' to '$target': $!");
+  msg("Updated database: $target");
+  exit(0);
 }
 
 #----------------------------------------------------------------------
@@ -281,6 +321,7 @@ sub setOptions {
     {OPT=>"help",       VAR=>\&usage,                    DESC=>"This help"},
     {OPT=>"version!",   VAR=>\&version,                  DESC=>"Print version and exit"},
     {OPT=>"check!",     VAR=>\&check_deps,               DESC=>"Check dependencies are installed"},
+    {OPT=>"updatedb!",  VAR=>\$updatedb,  DEFAULT=>0,    DESC=>"Download and format latest phage database"},
     {OPT=>"force!",     VAR=>\$force,     DEFAULT=>0,    DESC=>"Force overwrite of existing output folder"},
     {OPT=>"keepfiles!", VAR=>\$keepfiles, DEFAULT=>0,    DESC=>"Keep intermediate files"},
     {OPT=>"outdir=s",   VAR=>\$outdir,    DEFAULT=>'',   DESC=>"Output folder"},

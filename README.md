@@ -64,6 +64,21 @@ Use `--outfmt` to write phage regions to stdout as `bed` (default), `gff` (GFF3)
 % phastaf --outfmt fasta contigs.fna > phage.fasta
 ```
 
+## Options
+
+| Option | Default | Description |
+|---|---|---|
+| `--help` | | Print usage and option summary, then exit. |
+| `--version` | | Print `phastaf` version and exit. |
+| `--check` | | Check that required dependencies (`any2fasta`, `bedtools`, `diamond`, `sort`) are installed and print their versions, then exit. |
+| `--updatedb` | `OFF` | Download the latest PHASTEST prophage protein FASTA and format it with `diamond makedb` into `--db` (default `db/phastaf.dmnd`), then exit. |
+| `--keepfiles` | `OFF` | Preserve the temporary working directory containing intermediate files (`contigs.fna`, `diamond.coords`, `diamond.coords.bed`, etc.) after exiting and log its path to stderr. |
+| `--outfmt STR` | `bed` | Output format written to stdout: `bed` (0-based BED), `gff` (1-based GFF3), or `fasta` (extracted DNA regions via `bedtools getfasta`). |
+| `--db PATH` | `db/phastaf.dmnd` | Path to the DIAMOND database (`.dmnd`) of phage proteins. |
+| `--cpus N` | `1` | Number of CPU threads for `diamond` (`0` uses all available CPU cores). |
+| `--igff N` | `2000` | Intergenic fuzz factor (bp): maximum distance between adjacent DIAMOND hits merged into a single phage region by `bedtools merge -d`. |
+| `--mingenes N` | `5` | Minimum number of genes in a phage cluster. |
+
 ## Installation
 
 ```bash

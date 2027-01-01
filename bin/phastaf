@@ -93,7 +93,7 @@ my($nchunks, $contig_len) = chunk_fasta($fasta, $chunks, $CHUNK_STEP, $CHUNK_OVE
 msg("Split input into $nchunks overlapping chunks for DIAMOND");
 
 my $coords = "diamond.coords";
-run_cmd("diamond blastx --threads $cpus --query $chunks --db '$db' --id $minid"
+run_cmd("diamond blastx --quiet --threads $cpus --query $chunks --db '$db' --id $minid"
        ." --outfmt 6 @DIAMOND_COLS -k 25 --evalue 1E-6 --query-gencode 11 > $coords");
 
 # convert chunked diamond hits back to contig BED coordinates and deduplicate
@@ -198,6 +198,16 @@ close $OUT;
 
 msg("Kept temp files in: $tmpdir") if $keepfiles;
 
+# Summary stats
+my $total_bp = 0;
+$total_bp += $_ for values %$contig_len;
+my $masked_bp = 0;
+$masked_bp += ($_->[2] - $_->[1]) for @$regions;
+my $nregions = scalar(@$regions);
+my $pct = $total_bp > 0 ? sprintf("%.2f", 100 * $masked_bp / $total_bp) : "0.00";
+my $plural = $nregions == 1 ? '' : 's';
+msg("Masked $nregions phage region$plural totalling $masked_bp / $total_bp bp ($pct% of genome)");
+
 # END MAIN PROGRAM
 # .........................................................................
 
@@ -270,7 +280,7 @@ sub update_db {
   -s $faa or err("Downloaded database file is empty: $faa");
 
   msg("Formatting DIAMOND database: $target");
-  run_cmd("diamond makedb --threads $cpus --in '$faa' --db '$tmpdb'", 'diamond');
+  run_cmd("diamond makedb --quiet --threads $cpus --in '$faa' --db '$tmpdb'", 'diamond');
   -s $tmpdb or err("Failed to create DIAMOND database: $tmpdb");
 
   move($tmpdb, $target) or err("Could not move '$tmpdb' to '$target': $!");

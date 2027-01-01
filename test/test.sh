@@ -119,6 +119,8 @@ setup() {
   [[ "${lines[0]}" =~ ^scer_c8_easy_1_prophage_NC001416 ]]
   [[ ! "$output" =~ "[phastaf]" ]]
   [[ "$stderr" =~ "[phastaf]" ]]
+  [[ "$stderr" =~ "Masked 1 phage region totalling" ]]
+  [[ "$stderr" =~ "% of genome)" ]]
   [[ ! "$stderr" =~ "cannot remove path" ]]
 }
 

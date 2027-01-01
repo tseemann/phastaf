@@ -55,6 +55,17 @@ setup() {
   [[ "$output" =~ "Invalid --outfmt" ]]
 }
 
+@test "Invalid --minid" {
+  run ! $exe --minid 101 scer_c8_easy1.fasta
+  [[ "$output" =~ "Invalid --minid" ]]
+}
+
+@test "High --mingenes filters out smaller clusters" {
+  run -0 --separate-stderr $exe --cpus 0 --mingenes 1000 scer_c8_easy1.fasta
+  [[ -z "$output" ]]
+  [[ "$stderr" =~ "No phage hits found" ]]
+}
+
 @test "Run on FASTA (scer_c8_easy1.fasta) to stdout, logs to stderr" {
   run -0 --separate-stderr $exe --cpus 0 scer_c8_easy1.fasta
   [[ -n "$output" ]]

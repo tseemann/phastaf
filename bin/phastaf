@@ -13,7 +13,7 @@ use POSIX qw(strftime);
 
 # Globals
 my $EXE = basename($PROGRAM_NAME);
-my $VERSION = "0.2.0";
+my $VERSION = "0.2.1";
 my $AUTHOR = "Torsten Seemann et al";
 my $URL = "https://github.com/tseemann/phastaf";
 my $APPDIR = realpath( "$FindBin::RealBin/.." );
@@ -32,10 +32,12 @@ my %VERSION = (
 );
 
 my @DIAMOND_COLS = qw(qseqid qstart qend sseqid pident);
+my $CHUNK_STEP = 5000;
+my $CHUNK_OVERLAP = 1000;
 
 # Options
 my(@Options, $version, $cpus, $outfmt,
-             $db, $keepfiles, $mingenes, $igff, $updatedb);
+             $db, $keepfiles, $mingenes, $igff, $minid, $updatedb);
 setOptions();
 
 # Say hello
@@ -61,6 +63,9 @@ update_db($db) if $updatedb;
 $outfmt = lc($outfmt);
 my %OUTFMT = map { $_ => 1 } qw(bed gff fasta);
 $OUTFMT{$outfmt} or err("Invalid --outfmt '$outfmt' (must be one of: bed, gff, fasta)");
+($minid >= 0 && $minid <= 100) or err("Invalid --minid $minid (must be 0..100)");
+$igff >= 0 or err("Invalid --igff $igff");
+$mingenes >= 1 or err("Invalid --mingenes $mingenes");
 
 @ARGV or err("Please specify an input sequence file");
 my $input = shift @ARGV;
@@ -82,13 +87,24 @@ chdir($tmpdir) or err("Could not change into temp folder: $tmpdir");
 my $fasta = "contigs.fna";
 run_cmd("any2fasta '$input' > $fasta");
 
-my $coords = "diamond.coords";
-run_cmd("diamond blastx --threads $cpus --query $fasta --db '$db' --id 75"
-       ." --outfmt 6 @DIAMOND_COLS -k 0 --evalue 1E-6 --query-gencode 11 > $coords");
+my $chunks = "chunks.fna";
+my $nchunks = chunk_fasta($fasta, $chunks, $CHUNK_STEP, $CHUNK_OVERLAP);
+msg("Split input into $nchunks overlapping chunks for DIAMOND");
 
-# convert diamond to BED
-my $tab = read_tsv($coords);
-for my $row (@$tab) {
+my $coords = "diamond.coords";
+run_cmd("diamond blastx --threads $cpus --query $chunks --db '$db' --id $minid"
+       ." --outfmt 6 @DIAMOND_COLS -k 25 --evalue 1E-6 --query-gencode 11 > $coords");
+
+# convert chunked diamond hits back to contig BED coordinates and deduplicate
+my $raw = read_tsv($coords);
+my %seen;
+my @hits;
+for my $row (@$raw) {
+  next unless @$row >= 3;
+  $row->[0] =~ s/__(\d+)$// or err("Unexpected chunk ID: $row->[0]");
+  my $offset = $1;
+  $row->[1] += $offset;
+  $row->[2] += $offset;
   if ($row->[1] > $row->[2]) {
     ($row->[1], $row->[2]) = ($row->[2], $row->[1]);
     push @$row, '-';
@@ -97,22 +113,31 @@ for my $row (@$tab) {
     push @$row, '+';
   }
   $row->[1]--;  # to 0-based
+  my $key = "$row->[0]\t$row->[1]\t$row->[2]";
+  next if $seen{$key}++;
+  push @hits, $row;
 }
 
-# sort by CHR, START
-$tab = [ sort { ($a->[0] cmp $b->[0]) || ($a->[1] <=> $b->[1]) } @$tab ];
+# sort by CHR, START, END
+my $tab = [ sort { ($a->[0] cmp $b->[0]) || ($a->[1] <=> $b->[1]) || ($a->[2] <=> $b->[2]) } @hits ];
 my $bed1 = "$coords.bed";
 write_tsv($bed1, $tab);
 
-# merge regions
+# collapse overlapping hits into distinct gene loci, merge within --igff, and filter by --mingenes
 my $bed2 = "phage.bed";
+my $regions = [];
 if (@$tab) {
-  run_cmd("bedtools merge -i $bed1 -d $igff -c 1 -o count > $bed2");
+  my $loci = "diamond.loci.bed";
+  my $merged = "phage.all.bed";
+  run_cmd("bedtools merge -i $bed1 -d 0 > $loci");
+  run_cmd("bedtools merge -i $loci -d $igff -c 1 -o count > $merged");
+  my $all = read_tsv($merged);
+  $regions = [ grep { $_->[3] >= $mingenes } @$all ];
 }
-else {
+if (!@$regions) {
   msg("No phage hits found");
-  write_tsv($bed2, []);
 }
+write_tsv($bed2, $regions);
 
 my $outfile = $bed2;
 if ($outfmt eq 'gff') {
@@ -121,7 +146,7 @@ if ($outfmt eq 'gff') {
 }
 elsif ($outfmt eq 'fasta') {
   $outfile = "phage.fasta";
-  if (@$tab) {
+  if (@$regions) {
     run_cmd("bedtools getfasta -fi $fasta -bed $bed2 -fo $outfile");
   }
   else {
@@ -309,6 +334,48 @@ sub write_lines {
 }
 
 #----------------------------------------------------------------------
+sub chunk_fasta {
+  my($infa, $outfa, $step, $overlap) = @_;
+  open my $IN, '<', $infa or err("Could not open $infa: $!");
+  open my $OUT, '>', $outfa or err("Could not write to $outfa: $!");
+  my $id;
+  my $seq = '';
+  my $nchunks = 0;
+
+  my $emit = sub {
+    return unless defined $id;
+    my $len = length($seq);
+    if ($len <= $step + $overlap) {
+      print $OUT ">${id}__0\n$seq\n";
+      $nchunks++;
+    }
+    else {
+      for (my $i = 0; $i < $len; $i += $step) {
+        my $sub = substr($seq, $i, $step + $overlap);
+        print $OUT ">${id}__${i}\n$sub\n";
+        $nchunks++;
+      }
+    }
+  };
+
+  while (<$IN>) {
+    chomp;
+    if (m/^>(\S+)/) {
+      $emit->();
+      $id = $1;
+      $seq = '';
+    }
+    else {
+      $seq .= $_;
+    }
+  }
+  $emit->();
+  close $IN;
+  close $OUT;
+  return $nchunks;
+}
+
+#----------------------------------------------------------------------
 sub write_gff {
   my($bedfile, $gfffile) = @_;
   my $rows = read_tsv($bedfile);
@@ -342,8 +409,9 @@ sub setOptions {
     {OPT=>"outfmt=s",   VAR=>\$outfmt,    DEFAULT=>'bed', DESC=>"Output format: bed, gff, fasta"},
     {OPT=>"db=s",       VAR=>\$db,        DEFAULT=>$DBFILE,  DESC=>"Diamond database of phage proteins"},
     {OPT=>"cpus=i",     VAR=>\$cpus,      DEFAULT=>1, DESC=>"Number of CPUs to use (0=ALL)"},
-    {OPT=>"igff=i",     VAR=>\$igff,      DEFAULT=>2000, DESC=>"Intergenic fuzz factor"},
-    {OPT=>"mingenes=i", VAR=>\$mingenes,  DEFAULT=>5, DESC=>"Minimum genes in cluster"},
+    {OPT=>"minid=i",    VAR=>\$minid,     DEFAULT=>40, DESC=>"Minimum % identity for DIAMOND hits"},
+    {OPT=>"igff=i",     VAR=>\$igff,      DEFAULT=>5000, DESC=>"Intergenic fuzz factor"},
+    {OPT=>"mingenes=i", VAR=>\$mingenes,  DEFAULT=>8, DESC=>"Minimum genes in cluster"},
   );
 
   ! @ARGV && usage(1);

@@ -72,6 +72,7 @@ setup() {
   [[ "${lines[0]}" =~ ^scer_c8_easy_1_prophage_NC001416 ]]
   [[ ! "$output" =~ "[phastaf]" ]]
   [[ "$stderr" =~ "[phastaf]" ]]
+  [[ ! "$stderr" =~ "cannot remove path" ]]
 }
 
 @test "Output format GFF3 (--outfmt gff)" {

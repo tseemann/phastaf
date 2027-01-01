@@ -20,6 +20,7 @@ my $APPDIR = realpath( "$FindBin::RealBin/.." );
 my $DBDIR = realpath( "$APPDIR/db" );
 my $DBFILE = File::Spec->catfile($DBDIR, "phastaf.dmnd");
 my $DBURL = $ENV{PHASTAF_DB_URL} || "https://phastest.ca/download_file/prophage_virus";
+my $ORIG_CWD = getcwd();
 
 my @CMDLINE = ($0, @ARGV);    # save this for printing to log later
 my $t0 = time;                # basetime to measure running duration
@@ -75,9 +76,7 @@ $input = File::Spec->rel2abs($input) unless $input eq '-';
 check_deps();
 
 # Switch to temp working folder
-my $cwd = getcwd();
 my $tmpdir = File::Temp->newdir(CLEANUP => !$keepfiles);
-END { chdir($cwd) if defined $cwd; }
 msg("Using temp folder: $tmpdir");
 chdir($tmpdir) or err("Could not change into temp folder: $tmpdir");
 
@@ -182,6 +181,7 @@ msg( $motd[ int(rand(scalar(@motd))) ] );
 msg("Done.");
 
 # Exit nicely
+chdir($ORIG_CWD) if defined $ORIG_CWD;
 exit(0);
 
 #----------------------------------------------------------------------
@@ -276,6 +276,7 @@ sub msg {
 #----------------------------------------------------------------------
 sub err {
   msg(@_);
+  chdir($ORIG_CWD) if defined $ORIG_CWD;
   exit(1);
 }
 

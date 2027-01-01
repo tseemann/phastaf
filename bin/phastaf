@@ -70,9 +70,8 @@ $mingenes >= 1 or err("Invalid --mingenes $mingenes");
 $flank >= 0 or err("Invalid --flank $flank");
 $edge >= 0 or err("Invalid --edge $edge");
 
-@ARGV or err("Please specify an input sequence file");
-my $input = shift @ARGV;
-$input = File::Spec->rel2abs($input) unless $input eq '-';
+@ARGV or err("Please specify at least one input sequence file");
+my @inputs = map { $_ eq '-' ? '-' : File::Spec->rel2abs($_) } @ARGV;
 
 # Check deps
 check_deps();
@@ -86,7 +85,8 @@ chdir($tmpdir) or err("Could not change into temp folder: $tmpdir");
 # MAIN PROGRAM
 
 my $fasta = "contigs.fna";
-run_cmd("any2fasta '$input' > $fasta");
+my $quoted_inputs = join(' ', map { (my $q = $_) =~ s/'/'\\''/g; "'$q'" } @inputs);
+run_cmd("any2fasta $quoted_inputs > $fasta");
 
 my $chunks = "chunks.fna";
 my($nchunks, $contig_len) = chunk_fasta($fasta, $chunks, $CHUNK_STEP, $CHUNK_OVERLAP);
@@ -392,6 +392,7 @@ sub chunk_fasta {
 
   my $emit = sub {
     return unless defined $id;
+    err("Duplicate sequence ID '$id' in input") if exists $contig_len{$id};
     my $len = length($seq);
     $contig_len{$id} = $len;
     if ($len <= $step + $overlap) {
@@ -489,7 +490,7 @@ sub usage {
   select STDERR if $exitcode; # write to STDERR if exitcode is error
 
   print "SYNOPSIS\n  Find phage regions in bacterial genomes\n";
-  print "USAGE\n  $EXE [options] contigs.{fna,gbk,gff}[.gz] > phage.bed\n";
+  print "USAGE\n  $EXE [options] contigs.{fna,gbk,gff}[.gz] [...] > phage.bed\n";
   foreach (@Options) {
     if (ref) {
       my $def = $_->{DEFAULT};

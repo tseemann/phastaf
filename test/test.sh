@@ -194,3 +194,14 @@ setup() {
   [[ "${lines[0]}" =~ ^AE004092 ]]
   [[ ! "$output" =~ "[phastaf]" ]]
 }
+
+@test "Combine multiple input files" {
+  run -0 --separate-stderr $exe --cpus 0 scer_c8_easy1.fasta AE004092.2.fna
+  [[ "$output" =~ "scer_c8_easy_1_prophage_NC001416" ]]
+  [[ "$output" =~ "AE004092.2" ]]
+}
+
+@test "Fail cleanly on duplicate sequence IDs across inputs" {
+  run ! $exe --cpus 0 scer_c8_easy1.fasta scer_c8_easy1.fasta
+  [[ "$output" =~ "Duplicate sequence ID" ]]
+}

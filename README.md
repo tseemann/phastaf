@@ -79,6 +79,7 @@ Use `--outfmt` to write phage regions to stdout as `bed` (default), `gff` (GFF3)
 | `--minid N` | `40` | Minimum percentage amino-acid identity (`0`–`100`) for DIAMOND hits. |
 | `--igff N` | `5000` | Intergenic fuzz factor (bp): maximum distance between adjacent distinct hit loci merged into a single phage region by `bedtools merge -d`. |
 | `--mingenes N` | `8` | Minimum number of distinct phage hit loci required to report a cluster. |
+| `--flank N` | `0` | Extend each reported phage region by `N` bp on both ends (clamped to contig bounds and re-merged if overlapping). |
 
 See [BENCHMARKING.md](BENCHMARKING.md) for the 78-genome Philympics evaluation used to select these defaults.
 

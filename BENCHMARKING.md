@@ -77,6 +77,22 @@ We swept **240 parameter combinations**: `--minid` in `{40, 50, 60, 70, 75}`, `-
 2. **Lowering `--minid` from 75% to 40% + enforcing `--mingenes 8` with `--igff 5000`** dramatically improves sensitivity on divergent/cryptic prophages while rejecting isolated false-positive hits — lifting Micro CDS F1 from **0.494 -> 0.720** (**+0.225**), Median per-genome CDS F1 from **0.186 -> 0.781**, and keeping non-phage core-genome masking to just **0.86%**.
 3. **Taxonomic coverage:** Performance is strongest on well-represented clinical/enteric pathogens (*Escherichia*, *Salmonella*, *Staphylococcus*, *Streptococcus*, *Listeria*, *Bacillus*, *Shigella*, *Yersinia*), and weaker on underrepresented or highly divergent taxa (*Mycobacterium*, *Paracoccus*, *Caulobacter*, *Deinococcus*) where the bundled 2019 phage database has fewer close homologs.
 
+### Flank Padding Sweep (`--flank`)
+
+We also evaluated symmetric flank padding (`--flank N`, extending each predicted interval outward on both ends, clamped to contig bounds and re-merged) across all 78 genomes using the implemented `bin/phastaf` (`--minid 40 --igff 5000 --mingenes 8`, mean runtime 4.71 s/genome):
+
+| `--flank` (bp) | CDS P | CDS R | **Micro CDS F1** | **Median CDS F1** | BP P | BP R | BP F1 | Core Masked |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| **0** *(default)* | **0.777** | 0.670 | **0.720** | 0.781 | **0.680** | 0.619 | **0.648** | **0.86%** |
+| 500 | 0.757 | 0.681 | 0.717 | 0.772 | 0.665 | 0.625 | 0.644 | 0.93% |
+| 1000 | 0.744 | 0.685 | 0.713 | 0.773 | 0.651 | 0.630 | 0.640 | 1.00% |
+| 1500 | 0.733 | 0.689 | 0.710 | 0.773 | 0.637 | 0.635 | 0.636 | 1.07% |
+| 2000 | 0.722 | 0.692 | 0.707 | **0.782** | 0.623 | 0.639 | 0.631 | 1.14% |
+| 3000 | 0.700 | 0.698 | 0.699 | 0.777 | 0.597 | 0.646 | 0.621 | 1.29% |
+| 5000 | 0.660 | **0.708** | 0.683 | 0.756 | 0.550 | **0.658** | 0.599 | 1.59% |
+
+`0` bp is retained as the default for maximum F1 and minimal core-genome masking, while `--flank 1000`–`2000` is available for conservative SNP-masking workflows seeking higher prophage-boundary recall.
+
 ## 5. Performance by Genus (Best Config: `--minid 40 --igff 5000 --mingenes 8`)
 
 | Genus | Genomes | Phage CDS | Mean CDS F1 | Median CDS F1 | Mean Core Masked |

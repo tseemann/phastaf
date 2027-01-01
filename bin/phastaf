@@ -13,7 +13,7 @@ use POSIX qw(strftime);
 
 # Globals
 my $EXE = basename($PROGRAM_NAME);
-my $VERSION = "0.2.1";
+my $VERSION = "0.3.0";
 my $AUTHOR = "Torsten Seemann et al";
 my $URL = "https://github.com/tseemann/phastaf";
 my $APPDIR = realpath( "$FindBin::RealBin/.." );
@@ -38,7 +38,7 @@ my $CHUNK_OVERLAP = 1000;
 
 # Options
 my(@Options, $version, $cpus, $outfmt,
-             $db, $keepfiles, $mingenes, $igff, $minid, $updatedb);
+             $db, $keepfiles, $mingenes, $igff, $minid, $flank, $updatedb);
 setOptions();
 
 # Say hello
@@ -67,6 +67,7 @@ $OUTFMT{$outfmt} or err("Invalid --outfmt '$outfmt' (must be one of: bed, gff, f
 ($minid >= 0 && $minid <= 100) or err("Invalid --minid $minid (must be 0..100)");
 $igff >= 0 or err("Invalid --igff $igff");
 $mingenes >= 1 or err("Invalid --mingenes $mingenes");
+$flank >= 0 or err("Invalid --flank $flank");
 
 @ARGV or err("Please specify an input sequence file");
 my $input = shift @ARGV;
@@ -87,7 +88,7 @@ my $fasta = "contigs.fna";
 run_cmd("any2fasta '$input' > $fasta");
 
 my $chunks = "chunks.fna";
-my $nchunks = chunk_fasta($fasta, $chunks, $CHUNK_STEP, $CHUNK_OVERLAP);
+my($nchunks, $contig_len) = chunk_fasta($fasta, $chunks, $CHUNK_STEP, $CHUNK_OVERLAP);
 msg("Split input into $nchunks overlapping chunks for DIAMOND");
 
 my $coords = "diamond.coords";
@@ -132,6 +133,23 @@ if (@$tab) {
   run_cmd("bedtools merge -i $loci -d $igff -c 1 -o count > $merged");
   my $all = read_tsv($merged);
   $regions = [ grep { $_->[3] >= $mingenes } @$all ];
+}
+if ($flank > 0 && @$regions) {
+  my @padded;
+  for my $r (@$regions) {
+    my($chr, $s, $e, $hits) = @$r;
+    $s = max(0, $s - $flank);
+    my $clen = $contig_len->{$chr};
+    $e = defined($clen) ? min($clen, $e + $flank) : $e + $flank;
+    if (@padded && $padded[-1][0] eq $chr && $s <= $padded[-1][2]) {
+      $padded[-1][2] = max($padded[-1][2], $e);
+      $padded[-1][3] += $hits;
+    }
+    else {
+      push @padded, [$chr, $s, $e, $hits];
+    }
+  }
+  $regions = \@padded;
 }
 if (!@$regions) {
   msg("No phage hits found");
@@ -342,10 +360,12 @@ sub chunk_fasta {
   my $id;
   my $seq = '';
   my $nchunks = 0;
+  my %contig_len;
 
   my $emit = sub {
     return unless defined $id;
     my $len = length($seq);
+    $contig_len{$id} = $len;
     if ($len <= $step + $overlap) {
       print $OUT ">${id}__0\n$seq\n";
       $nchunks++;
@@ -373,7 +393,7 @@ sub chunk_fasta {
   $emit->();
   close $IN;
   close $OUT;
-  return $nchunks;
+  return ($nchunks, \%contig_len);
 }
 
 #----------------------------------------------------------------------
@@ -413,6 +433,7 @@ sub setOptions {
     {OPT=>"minid=i",    VAR=>\$minid,     DEFAULT=>40, DESC=>"Minimum % identity for DIAMOND hits"},
     {OPT=>"igff=i",     VAR=>\$igff,      DEFAULT=>5000, DESC=>"Intergenic fuzz factor"},
     {OPT=>"mingenes=i", VAR=>\$mingenes,  DEFAULT=>8, DESC=>"Minimum genes in cluster"},
+    {OPT=>"flank=i",    VAR=>\$flank,     DEFAULT=>0, DESC=>"Extend phage regions by N bp on each side"},
   );
 
   ! @ARGV && usage(1);

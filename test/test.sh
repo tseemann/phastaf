@@ -60,6 +60,22 @@ setup() {
   [[ "$output" =~ "Invalid --minid" ]]
 }
 
+@test "Invalid --flank" {
+  run ! $exe --flank -10 scer_c8_easy1.fasta
+  [[ "$output" =~ "Invalid --flank" ]]
+}
+
+@test "Flank padding extends regions symmetrically (--flank 1000)" {
+  run -0 --separate-stderr $exe --cpus 0 scer_c8_easy1.fasta
+  read -r bchr bstart bend bhits <<< "${lines[0]}"
+  run -0 --separate-stderr $exe --cpus 0 --flank 1000 scer_c8_easy1.fasta
+  read -r pchr pstart pend phits <<< "${lines[0]}"
+  [[ "$pchr" == "$bchr" ]]
+  [[ "$pstart" -eq $((bstart - 1000)) ]]
+  [[ "$pend" -eq $((bend + 1000)) ]]
+  [[ "$phits" -eq "$bhits" ]]
+}
+
 @test "High --mingenes filters out smaller clusters" {
   run -0 --separate-stderr $exe --cpus 0 --mingenes 1000 scer_c8_easy1.fasta
   [[ -z "$output" ]]

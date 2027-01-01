@@ -38,7 +38,15 @@ purpose. It converts your input genome (FASTA, GenBank, or GFF) with
 standard BED file (`phage.bed`) ready to plug straight into your SNP-calling
 pipeline.
 
-## Quick Start
+## Installation
+
+```bash
+conda install -c conda-forge -c bioconda phastaf
+phastaf --check
+```
+Learn more about [Bioconda](https://bioconda.github.io/).
+
+## Usage
 
 ```bash
 % head -n 4 contigs.fna
@@ -50,17 +58,19 @@ GGAAAAACTAACTATTATCCATCGTTCTGTGGAAAACTAGAATAGTTTATGGTAGAATAGTTCTAGAATT
 % phastaf contigs.fna > phage.bed
 
 % cat phage.bed
-AE004092.2	529586	570503	370.1
-AE004092.2	778519	821003	370.2
-AE004092.2	1189119	1222648	370.3
-AE004092.2	1773338	1786887	370.4
+AE004092.2	529629	568502	33
+AE004092.2	775788	818669	40
+AE004092.2	1189314	1225230	36
 ```
 
 Use `--outfmt` to write phage regions to stdout as `bed` (default), `gff` (GFF3), or `fasta` (extracted DNA sequences); logging messages are written to stderr:
 
 ```bash
 % phastaf --outfmt gff contigs.fna > phage.gff
-% phastaf --outfmt fasta contigs.fna > phage.fasta
+
+% phastaf --outfmt fasta contigs.fna | head -n 2
+>AE004092.2:529629-568502
+AAACTTAAAAATAATATCGATGTTATCCATAGTAACCTCGACTCTATCTATCAATTGCTTAACTATCCTA...
 ```
 
 ## Options
@@ -82,14 +92,6 @@ Use `--outfmt` to write phage regions to stdout as `bed` (default), `gff` (GFF3)
 | `--flank N` | `0` | Extend each reported phage region by `N` bp on both ends (clamped to contig bounds and re-merged if overlapping). |
 
 See [BENCHMARKING.md](BENCHMARKING.md) for the 78-genome Philympics evaluation used to select these defaults.
-
-## Installation
-
-```bash
-conda install -c conda-forge -c bioconda phastaf
-phastaf --check
-```
-Learn more about [Bioconda](https://bioconda.github.io/).
 
 ## Updating the database
 
@@ -125,7 +127,7 @@ to the [Issue Tracker](https://github.com/tseemann/phastaf/issues)
 
 ## License
 
-[GPLv3](https://raw.githubusercontent.com/tseemann/phastaf/master/LICENSE)
+[GNU General Public License v3.0 (GPLv3)](https://raw.githubusercontent.com/tseemann/phastaf/master/LICENSE)
 
 ## Citation
 

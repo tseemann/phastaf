@@ -55,20 +55,16 @@ TTGTTGATATTCTGTTTTTTCTTTTTTAGTTTTCCACATGAAAAATAGTTGAAAACAATAGCGGTGTCCC
 CTTAAAATGGCTTTTCCACAGGTTGTGGAGAACCCAAATTAACAGTGTTAATTTATTTTCCACAGGTTGT
 GGAAAAACTAACTATTATCCATCGTTCTGTGGAAAACTAGAATAGTTTATGGTAGAATAGTTCTAGAATT
 
-% phastaf contigs.fna > phage.bed
-
-% cat phage.bed
+% phastaf contigs.fna
 AE004092.2	529629	568502	33
 AE004092.2	775788	818669	40
 AE004092.2	1189314	1225230	36
 
-% phastaf --outfmt gff contigs.fna > phage.gff
-
-% cat phage.gff
+% phastaf --outfmt gff contigs.fna
 ##gff-version 3
-AE004092.2	phastaf	prophage	529630	568502	33	.	.	ID=phage_1;hits=33
-AE004092.2	phastaf	prophage	775789	818669	40	.	.	ID=phage_2;hits=40
-AE004092.2	phastaf	prophage	1189315	1225230	36	.	.	ID=phage_3;hits=36
+AE004092.2	phastaf:0.4.2	prophage	529630	568502	33	.	.	ID=phage_1;hits=33
+AE004092.2	phastaf:0.4.2	prophage	775789	818669	40	.	.	ID=phage_2;hits=40
+AE004092.2	phastaf:0.4.2	prophage	1189315	1225230	36	.	.	ID=phage_3;hits=36
 
 % phastaf --outfmt fasta contigs.fna | head -n 2
 >AE004092.2:529629-568502

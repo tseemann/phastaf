@@ -132,7 +132,7 @@ setup() {
   read -r bchr bstart bend bhits <<< "$bed_line"
   read -r gchr gsrc gtype gstart gend gscore gstrand gphase gattr <<< "${lines[1]}"
   [[ "$gchr" == "$bchr" ]]
-  [[ "$gsrc" == "phastaf" ]]
+  [[ "$gsrc" =~ ^phastaf:[0-9]+\.[0-9]+\.[0-9]+$ ]]
   [[ "$gtype" == "prophage" ]]
   [[ "$gstart" -eq $((bstart + 1)) ]]
   [[ "$gend" -eq "$bend" ]]

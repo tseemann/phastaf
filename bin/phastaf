@@ -13,7 +13,7 @@ use POSIX qw(strftime ceil);
 
 # Globals
 my $EXE = basename($PROGRAM_NAME);
-my $VERSION = "0.4.1";
+my $VERSION = "0.4.2";
 my $AUTHOR = "Torsten Seemann et al";
 my $URL = "https://github.com/tseemann/phastaf";
 my $APPDIR = realpath( "$FindBin::RealBin/.." );
@@ -425,7 +425,7 @@ sub write_gff {
     $n++;
     my($chr, $start, $end, $hits) = @$r;
     print $GFF join("\t",
-      $chr, $EXE, 'prophage', $start + 1, $end,
+      $chr, "$EXE:$VERSION", 'prophage', $start + 1, $end,
       $hits, '.', '.', "ID=phage_$n;hits=$hits"
     ), "\n";
   }

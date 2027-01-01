@@ -93,6 +93,24 @@ We also evaluated symmetric flank padding (`--flank N`, extending each predicted
 
 `0` bp is retained as the default for maximum F1 and minimal core-genome masking, while `--flank 1000`–`2000` is available for conservative SNP-masking workflows seeking higher prophage-boundary recall.
 
+### Draft-Assembly Contig-Boundary Rescue (`--edge`)
+
+Because prophages frequently break across contigs in short-read draft assemblies, requiring a flat `hits >= --mingenes` (8) loses recall on truncated edge fragments and short phage-only contigs. We simulated draft assemblies across all 78 Philympics genomes by deterministically shredding each replicon into exponential-length contigs (minimum 2 kb) with mean contig lengths of **30 kb** (10,675 contigs) and **15 kb** (20,590 contigs), and evaluated two rescue rules scaled from `--mingenes`:
+
+- **Rule A (phage-dominated contig):** retain a cluster covering `>= 50%` of its contig with `>= ceil(0.5 × mingenes)` hits (4 at default `--mingenes 8`).
+- **Rule B (contig-edge truncated prophage, `--edge`):** retain a cluster within `<= 1000` bp of a contig start or end with `>= ceil(0.6 × mingenes)` hits (5 at default `--mingenes 8`).
+
+| Scenario | Rule | CDS P | CDS R | **Micro CDS F1** | **Median CDS F1** | BP F1 | Core Masked |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Complete (560 contigs) | `hits >= 8` only | 0.777 | 0.670 | **0.720** | 0.781 | 0.648 | 0.86% |
+| Complete (560 contigs) | **Rule A + B (`--edge 1000`)** | 0.772 | 0.670 | 0.717 | 0.781 | 0.645 | 0.88% |
+| Draft 30 kb (10,675 contigs) | `hits >= 8` only | 0.798 | 0.612 | 0.693 | 0.762 | 0.618 | 0.71% |
+| Draft 30 kb (10,675 contigs) | **Rule A + B (`--edge 1000`)** | 0.750 | 0.651 | **0.697** | 0.719 | **0.621** | 0.94% |
+| Fragmented 15 kb (20,590 contigs) | `hits >= 8` only | 0.811 | 0.527 | 0.639 | 0.577 | 0.569 | 0.56% |
+| Fragmented 15 kb (20,590 contigs) | **Rule A + B (`--edge 1000`)** | 0.748 | 0.633 | **0.686** | **0.687** | **0.610** | 0.92% |
+
+With both rules enabled (`--edge 1000` default in v0.4.0), fragmented 15 kb draft recall jumps by **+10.6%** (CDS F1 **+0.047**, Median F1 **+0.110**) while keeping core-genome masking below **1%** across all assembly qualities and leaving complete-genome performance virtually unchanged.
+
 ## 5. Performance by Genus (Best Config: `--minid 40 --igff 5000 --mingenes 8`)
 
 | Genus | Genomes | Phage CDS | Mean CDS F1 | Median CDS F1 | Mean Core Masked |

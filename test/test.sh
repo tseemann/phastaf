@@ -65,6 +65,37 @@ setup() {
   [[ "$output" =~ "Invalid --flank" ]]
 }
 
+@test "Invalid --edge" {
+  run ! $exe --edge -1 scer_c8_easy1.fasta
+  [[ "$output" =~ "Invalid --edge" ]]
+}
+
+@test "Short phage-dominated contig rescued by Rule A even with --edge 0" {
+  # 4.9 kb slice of prophage (6 distinct loci, < 8 mingenes, >50% of contig)
+  short="$BATS_TEST_TMPDIR/short_phage.fna"
+  perl -ne 'if(/^>/){next} chomp; $s.=$_; END{print ">short_phage\n", substr($s, 251600, 4900), "\n"}' scer_c8_easy1.fasta > "$short"
+  run -0 --separate-stderr $exe --cpus 0 --mingenes 8 --edge 0 "$short"
+  [[ -n "$output" ]]
+  read -r chr start end hits <<< "${lines[0]}"
+  [[ "$chr" == "short_phage" ]]
+  [[ "$hits" -ge 4 && "$hits" -lt 8 ]]
+}
+
+@test "Truncated prophage at contig edge rescued by --edge and dropped with --edge 0" {
+  # 16 kb non-phage + 4.9 kb prophage at right end (20.9 kb total; <50% of contig, 6 hits near edge)
+  edge_fna="$BATS_TEST_TMPDIR/edge_phage.fna"
+  perl -ne 'if(/^>/){next} chomp; $s.=$_; END{print ">edge_phage\n", substr($s, 230000, 16000), substr($s, 251600, 4900), "\n"}' scer_c8_easy1.fasta > "$edge_fna"
+  run -0 --separate-stderr $exe --cpus 0 --mingenes 8 --edge 1000 "$edge_fna"
+  [[ -n "$output" ]]
+  read -r chr start end hits <<< "${lines[0]}"
+  [[ "$chr" == "edge_phage" ]]
+  [[ "$hits" -ge 5 && "$hits" -lt 8 ]]
+
+  run -0 --separate-stderr $exe --cpus 0 --mingenes 8 --edge 0 "$edge_fna"
+  [[ -z "$output" ]]
+  [[ "$stderr" =~ "No phage hits found" ]]
+}
+
 @test "Flank padding extends regions symmetrically (--flank 1000)" {
   run -0 --separate-stderr $exe --cpus 0 scer_c8_easy1.fasta
   read -r bchr bstart bend bhits <<< "${lines[0]}"

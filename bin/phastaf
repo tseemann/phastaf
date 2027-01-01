@@ -9,11 +9,11 @@ use File::Temp;
 use List::Util qw(min max);
 use English qw(-no_match_vars);
 use Cwd qw(realpath getcwd);
-use POSIX qw(strftime);
+use POSIX qw(strftime ceil);
 
 # Globals
 my $EXE = basename($PROGRAM_NAME);
-my $VERSION = "0.3.0";
+my $VERSION = "0.4.0";
 my $AUTHOR = "Torsten Seemann et al";
 my $URL = "https://github.com/tseemann/phastaf";
 my $APPDIR = realpath( "$FindBin::RealBin/.." );
@@ -38,7 +38,7 @@ my $CHUNK_OVERLAP = 1000;
 
 # Options
 my(@Options, $version, $cpus, $outfmt,
-             $db, $keepfiles, $mingenes, $igff, $minid, $flank, $updatedb);
+             $db, $keepfiles, $mingenes, $igff, $minid, $flank, $edge, $updatedb);
 setOptions();
 
 # Say hello
@@ -68,6 +68,7 @@ $OUTFMT{$outfmt} or err("Invalid --outfmt '$outfmt' (must be one of: bed, gff, f
 $igff >= 0 or err("Invalid --igff $igff");
 $mingenes >= 1 or err("Invalid --mingenes $mingenes");
 $flank >= 0 or err("Invalid --flank $flank");
+$edge >= 0 or err("Invalid --edge $edge");
 
 @ARGV or err("Please specify an input sequence file");
 my $input = shift @ARGV;
@@ -123,7 +124,7 @@ my $tab = [ sort { ($a->[0] cmp $b->[0]) || ($a->[1] <=> $b->[1]) || ($a->[2] <=
 my $bed1 = "$coords.bed";
 write_tsv($bed1, $tab);
 
-# collapse overlapping hits into distinct gene loci, merge within --igff, and filter by --mingenes
+# collapse overlapping hits into distinct gene loci, merge within --igff, and filter
 my $bed2 = "phage.bed";
 my $regions = [];
 if (@$tab) {
@@ -132,7 +133,24 @@ if (@$tab) {
   run_cmd("bedtools merge -i $bed1 -d 0 > $loci");
   run_cmd("bedtools merge -i $loci -d $igff -c 1 -o count > $merged");
   my $all = read_tsv($merged);
-  $regions = [ grep { $_->[3] >= $mingenes } @$all ];
+  my $frac_min_hits = ceil($mingenes * 0.5);
+  my $edge_min_hits = ceil($mingenes * 0.6);
+  for my $r (@$all) {
+    my($chr, $s, $e, $hits) = @$r;
+    my $clen = $contig_len->{$chr};
+    my $keep = ($hits >= $mingenes);
+    if (!$keep && defined($clen) && $clen > 0) {
+      # Rule A: phage-dominated contig (>= 50% of contig length)
+      if ($hits >= $frac_min_hits && ($e - $s) / $clen >= 0.5) {
+        $keep = 1;
+      }
+      # Rule B: truncated prophage near contig boundary (within --edge bp)
+      elsif ($edge > 0 && $hits >= $edge_min_hits && ($s <= $edge || $e >= $clen - $edge)) {
+        $keep = 1;
+      }
+    }
+    push @$regions, $r if $keep;
+  }
 }
 if ($flank > 0 && @$regions) {
   my @padded;
@@ -433,6 +451,7 @@ sub setOptions {
     {OPT=>"minid=i",    VAR=>\$minid,     DEFAULT=>40, DESC=>"Minimum % identity for DIAMOND hits"},
     {OPT=>"igff=i",     VAR=>\$igff,      DEFAULT=>5000, DESC=>"Intergenic fuzz factor"},
     {OPT=>"mingenes=i", VAR=>\$mingenes,  DEFAULT=>8, DESC=>"Minimum genes in cluster"},
+    {OPT=>"edge=i",     VAR=>\$edge,      DEFAULT=>1000, DESC=>"Rescue truncated phage within N bp of contig end (0=off)"},
     {OPT=>"flank=i",    VAR=>\$flank,     DEFAULT=>0, DESC=>"Extend phage regions by N bp on each side"},
   );
 

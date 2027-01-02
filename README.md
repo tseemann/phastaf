@@ -77,7 +77,10 @@ AAACTTAAAAATAATATCGATGTTATCCATAGTAACCTCGACTCTATCTATCAATTGCTTAACTATCCTA...
 |---|---|---|
 | `--help` | | Print usage and option summary, then exit. |
 | `--version` | | Print `phastaf` version and exit. |
-| `--check` | | Check that required dependencies (`any2fasta`, `bedtools`, `diamond`, `sort`) are installed and print their versions, then exit. |
+| `--check` | | Check `any2fasta`, `bedtools` and `diamond` and print their versions, then exit. |
+| `--quiet` | `OFF` | Suppress phastaf progress messages. Errors and external tool diagnostics remain visible. |
+| `--json FILE` | | Write a new JSON summary with input paths, options, interval totals, elapsed seconds and database identity. Existing files are refused. Standard output is unchanged. |
+| `--dbinfo` | | Print database path, byte count, SHA-256 and known source as JSON, then exit. |
 | `--updatedb` | `OFF` | Download the latest PHASTEST prophage protein FASTA and format it with `diamond makedb` into `--db` (default `db/phastaf.dmnd`), then exit. |
 | `--keepfiles` | `OFF` | Preserve the temporary working directory containing intermediate files (`contigs.fna`, `diamond.coords`, `diamond.coords.bed`, etc.) after exiting and log its path to stderr. |
 | `--outfmt STR` | `bed` | Output format written to stdout: `bed` (0-based BED), `gff` (1-based GFF3), or `fasta` (extracted DNA regions via `bedtools getfasta`). |
@@ -102,6 +105,10 @@ Results are written to **stdout** and progress/logging messages are written to *
 | `fasta` | **FASTA** | 0-based, half-open `[start, end)` | Nucleotide sequences of each predicted region extracted via `bedtools getfasta`, with headers formatted as `><chrom>:<start>-<end>`. |
 
 ## Updating the database
+
+Updates write `<database>.dmnd.json` alongside the index. Metadata includes
+the UTC update time, source and index SHA-256. A `PHASTAF_DB_URL` override
+is recorded as `custom`. Metadata is used only if the checksum still matches.
 
 To download and format the latest [PHASTEST](https://phastest.ca/) prophage protein database (or rebuild the database for your installed `diamond` version):
 

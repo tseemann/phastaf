@@ -1,15 +1,18 @@
 #!/usr/bin/env perl
 use strict;
+use warnings;
+use JSON::PP;
+use Digest::SHA;
+use Fcntl qw(O_WRONLY O_CREAT O_EXCL);
 use FindBin;
-use File::Path qw(make_path remove_tree);
+use File::Path qw(make_path);
 use File::Basename;
 use File::Spec;
-use File::Copy;
 use File::Temp;
 use List::Util qw(min max);
 use English qw(-no_match_vars);
 use Cwd qw(realpath getcwd);
-use POSIX qw(strftime ceil);
+use POSIX qw(ceil);
 
 # Globals
 my $EXE = basename($PROGRAM_NAME);
@@ -29,7 +32,6 @@ my %VERSION = (
   'bedtools'  => 'bedtools -version',
   'any2fasta' => 'any2fasta -v',
   'diamond'   => 'diamond version',
-  'sort'      => 'sort --version',
 );
 
 my @DIAMOND_COLS = qw(qseqid qstart qend sseqid pident);
@@ -37,7 +39,7 @@ my $CHUNK_STEP = 5000;
 my $CHUNK_OVERLAP = 1000;
 
 # Options
-my(@Options, $version, $cpus, $outfmt,
+my(@Options, $cpus, $outfmt, $quiet, $json, $dbinfo,
              $db, $keepfiles, $mingenes, $igff, $minid, $flank, $edge, $updatedb);
 setOptions();
 
@@ -59,7 +61,19 @@ $cpus ||= $CORES;  # if cpus==0 use all available
 $cpus > 0 or err("Invalid --cpus $cpus");
 
 # Update database if requested
+$db = File::Spec->rel2abs($db);
 update_db($db) if $updatedb;
+$db .= '.dmnd' if !-f $db && -f "$db.dmnd";
+if ($dbinfo) {
+  print encode_json(database_info($db)), "\n";
+  exit 0;
+}
+my $db_metadata;
+if (defined $json) {
+  $json = File::Spec->rel2abs($json);
+  err("Summary already exists: $json") if -e $json;
+  $db_metadata = database_info($db);
+}
 
 $outfmt = lc($outfmt);
 my %OUTFMT = map { $_ => 1 } qw(bed gff fasta);
@@ -85,16 +99,16 @@ chdir($tmpdir) or err("Could not change into temp folder: $tmpdir");
 # MAIN PROGRAM
 
 my $fasta = "contigs.fna";
-my $quoted_inputs = join(' ', map { (my $q = $_) =~ s/'/'\\''/g; "'$q'" } @inputs);
-run_cmd("any2fasta $quoted_inputs > $fasta");
+run_cmd($fasta, 'any2fasta', @inputs);
 
 my $chunks = "chunks.fna";
 my($nchunks, $contig_len) = chunk_fasta($fasta, $chunks, $CHUNK_STEP, $CHUNK_OVERLAP);
 msg("Split input into $nchunks overlapping chunks for DIAMOND");
 
 my $coords = "diamond.coords";
-run_cmd("diamond blastx --quiet --threads $cpus --query $chunks --db '$db' --id $minid"
-       ." --outfmt 6 @DIAMOND_COLS -k 25 --evalue 1E-6 --query-gencode 11 > $coords");
+run_cmd($coords, qw(diamond blastx --quiet --threads), $cpus, '--query', $chunks,
+        '--db', $db, '--id', $minid, qw(--outfmt 6), @DIAMOND_COLS,
+        qw(-k 25 --evalue 1E-6 --query-gencode 11));
 
 # convert chunked diamond hits back to contig BED coordinates and deduplicate
 my $raw = read_tsv($coords);
@@ -130,8 +144,8 @@ my $regions = [];
 if (@$tab) {
   my $loci = "diamond.loci.bed";
   my $merged = "phage.all.bed";
-  run_cmd("bedtools merge -i $bed1 -d 0 > $loci");
-  run_cmd("bedtools merge -i $loci -d $igff -c 1 -o count > $merged");
+  run_cmd($loci, qw(bedtools merge -i), $bed1, '-d', 0);
+  run_cmd($merged, qw(bedtools merge -i), $loci, '-d', $igff, qw(-c 1 -o count));
   my $all = read_tsv($merged);
   my $frac_min_hits = ceil($mingenes * 0.5);
   my $edge_min_hits = ceil($mingenes * 0.6);
@@ -182,21 +196,22 @@ if ($outfmt eq 'gff') {
 elsif ($outfmt eq 'fasta') {
   $outfile = "phage.fasta";
   if (@$regions) {
-    run_cmd("bedtools getfasta -fi $fasta -bed $bed2 -fo $outfile");
+    run_cmd(undef, qw(bedtools getfasta -fi), $fasta, '-bed', $bed2, '-fo', $outfile);
   }
   else {
-    write_lines($outfile);
+    write_tsv($outfile, []);
   }
 }
 
 # write final output to STDOUT
 open my $OUT, '<', $outfile or err("Could not open $outfile: $!");
 while (<$OUT>) {
-  print STDOUT $_;
+  print STDOUT $_ or err("Cannot write output: $!");
 }
-close $OUT;
+close $OUT or err("Cannot close $outfile: $!");
+close STDOUT or err("Cannot finish output: $!");
 
-msg("Kept temp files in: $tmpdir") if $keepfiles;
+print STDERR "[$EXE] Kept temp files in: $tmpdir\n" if $keepfiles;
 
 # Summary stats
 my $total_bp = 0;
@@ -216,14 +231,18 @@ my $wallsecs = time - $t0;
 my($mins,$secs) = ( int($wallsecs/60), $wallsecs % 60 );
 msg("Walltime used: $mins min $secs sec");
 
-# Inspiration
-my @motd = (
-  "Found a bug in $EXE? Post it at $URL/issues",
-  "Have a suggestion for $EXE? Tell me at $URL/issues",
-  "The $EXE manual is at $URL/blob/master/README.md",
-);
-srand( $PROCESS_ID + $t0 ); # seed
-msg( $motd[ int(rand(scalar(@motd))) ] );
+if (defined $json) {
+  my $summary = encode_json({
+    tool => $EXE, version => $VERSION, inputs => \@inputs, database => $db_metadata,
+    genome_bp => $total_bp, masked_bp => $masked_bp, masked_percent => 0+$pct,
+    regions => $nregions, runtime_seconds => $wallsecs,
+    options => {minid => 0+$minid, mingenes => 0+$mingenes, igff => 0+$igff,
+                edge => 0+$edge, flank => 0+$flank, cpus => 0+$cpus, outfmt => $outfmt}
+  });
+  sysopen my $fh, $json, O_WRONLY|O_CREAT|O_EXCL or err("Cannot write $json: $!");
+  print $fh "$summary\n" or err("Cannot write $json: $!");
+  close $fh or err("Cannot finish $json: $!");
+}
 msg("Done.");
 
 # Exit nicely
@@ -254,6 +273,27 @@ sub check_deps {
 }
 
 #----------------------------------------------------------------------
+sub database_info {
+  my ($path) = @_;
+  -f $path or err("Not a database file: $path");
+  open my $fh, '<:raw', $path or err("Cannot read $path: $!");
+  my $sha = Digest::SHA->new(256)->addfile($fh)->hexdigest;
+  close $fh or err("Cannot close $path: $!");
+  my $bundled = $sha eq '78f32aa07fc89b0014398bf16b4911195d1f248b939fd00be18b37c76dde64a6';
+  my $info = {path => $path, sha256 => $sha, bytes => -s $path,
+              source => $bundled ? 'phastaf bundled database (2019)' : 'unknown'};
+  if (open my $meta, '<', "$path.json") {
+    local $/;
+    my $saved = eval { decode_json(scalar <$meta>) };
+    if (ref($saved) eq 'HASH' && ($saved->{sha256} // '') eq $sha) {
+      $info->{source} = $saved->{source};
+      $info->{updated_utc} = $saved->{updated_utc};
+    }
+    close $meta;
+  }
+  return $info;
+}
+
 sub update_db {
   my($target) = @_;
   $target .= '.dmnd' unless $target =~ m/\.dmnd$/i;
@@ -262,16 +302,17 @@ sub update_db {
   -w $dbdir or err("Cannot write to database folder: $dbdir");
   find_exe('diamond') or err("Could not find 'diamond' - please install it.");
 
-  my $tmpdir = File::Temp->newdir(CLEANUP => 1);
+  my $tmpdir = File::Temp->newdir(DIR => $dbdir, CLEANUP => 1);
   my $faa = File::Spec->catfile($tmpdir, "prophage_virus.faa");
   my $tmpdb = File::Spec->catfile($tmpdir, "phastaf.dmnd");
 
-  msg("Downloading latest phage database from: $DBURL");
+  my $source = exists $ENV{PHASTAF_DB_URL} ? 'custom' : $DBURL;
+  msg("Downloading latest phage database from: $source");
   if (find_exe('curl')) {
-    run_cmd("curl -fSL '$DBURL' -o '$faa'", 'curl');
+    run_cmd(undef, qw(curl -fsSL -o), $faa, '--', $DBURL);
   }
   elsif (find_exe('wget')) {
-    run_cmd("wget -O '$faa' '$DBURL'", 'wget');
+    run_cmd(undef, qw(wget -q -O), $faa, '--', $DBURL);
   }
   else {
     err("Could not find 'curl' or 'wget' to download database");
@@ -280,28 +321,38 @@ sub update_db {
   -s $faa or err("Downloaded database file is empty: $faa");
 
   msg("Formatting DIAMOND database: $target");
-  run_cmd("diamond makedb --quiet --threads $cpus --in '$faa' --db '$tmpdb'", 'diamond');
+  run_cmd(undef, qw(diamond makedb --quiet --threads), $cpus, '--in', $faa, '--db', $tmpdb);
   -s $tmpdb or err("Failed to create DIAMOND database: $tmpdb");
 
-  move($tmpdb, $target) or err("Could not move '$tmpdb' to '$target': $!");
+  my $meta = {sha256 => database_info($tmpdb)->{sha256}, source => $source,
+              updated_utc => POSIX::strftime('%Y-%m-%dT%H:%M:%SZ', gmtime)};
+  open my $fh, '>', "$tmpdb.json" or err("Cannot create database metadata: $!");
+  print $fh encode_json($meta), "\n" or err("Cannot write database metadata: $!");
+  close $fh or err("Cannot finish database metadata: $!");
+  rename($tmpdb, $target) or err("Could not move '$tmpdb' to '$target': $!");
+  rename("$tmpdb.json", "$target.json") or err("Database replaced but metadata update failed: $!");
   msg("Updated database: $target");
   exit(0);
 }
 
 #----------------------------------------------------------------------
 sub run_cmd {
-  my($cmd, $label) = @_;
-
-  if (!defined $label) {
-    $cmd =~ m/^(\S+)/;
-    $label ||= $1;
+  my ($output, @cmd) = @_;
+  msg("Running: $cmd[0]");
+  my $pid = fork();
+  defined $pid or err("Cannot fork: $!");
+  if (!$pid) {
+    if (defined $output) {
+      open STDOUT, '>', $output or die "Cannot write $output: $!";
+    } else {
+      open STDOUT, '>&', \*STDERR or die "Cannot redirect stdout: $!";
+    }
+    exec {$cmd[0]} @cmd or die "Cannot execute $cmd[0]: $!";
   }
-  $label = "[$label] " if defined $label and $label ne '';
-
-  $cmd = "($cmd) 2>&1 | sed 's/^/$label/' >&2";
-  msg("Running: $cmd");
-  system('bash', '-o', 'pipefail', '-c', $cmd) == 0
-    or err("Error " . ($? >> 8) . " running command: $cmd");
+  waitpid($pid, 0) == $pid or err("Cannot wait for $cmd[0]: $!");
+  my $status = $?;
+  err("Error: $cmd[0] killed by signal ".($status & 127)) if $status & 127;
+  err("Error ".($status >> 8)." running $cmd[0]") if $status;
 }
 
 #----------------------------------------------------------------------
@@ -316,12 +367,13 @@ sub find_exe {
 
 #----------------------------------------------------------------------
 sub msg {
+  return if $quiet;
   print STDERR "[$EXE] @_\n";
 }
 
 #----------------------------------------------------------------------
 sub err {
-  msg(@_);
+  print STDERR "[$EXE] @_\n";
   chdir($ORIG_CWD) if defined $ORIG_CWD;
   exit(1);
 }
@@ -343,41 +395,24 @@ sub version {
 sub read_tsv {
   my($fname) = @_;
   my @matrix;
-  open my $TSV, '<', $fname;
+  open my $TSV, '<', $fname or err("Cannot read $fname: $!");
   while (<$TSV>) {
     chomp;
     my @x = split m/\t/;
     push @matrix, [ @x ];
   }
-  close $TSV;
+  close $TSV or err("Cannot close $fname: $!");
   return \@matrix;
 }
 
 #----------------------------------------------------------------------
 sub write_tsv {
   my($fname, $matrix) = @_;
-  open my $TSV, '>', $fname;
+  open my $TSV, '>', $fname or err("Cannot write $fname: $!");
   for my $row (@$matrix) {
-    print $TSV join("\t", @$row), "\n";
+    print $TSV join("\t", @$row), "\n" or err("Cannot write $fname: $!");
   }
-  close $TSV;
-}
-
-#----------------------------------------------------------------------
-sub read_lines {
-  my($fname) = @_;
-  open my $FILE, '<', $fname or err("Could not open $fname");
-  my @lines = <$FILE>;
-  close $FILE;
-  return @lines
-}
-
-#----------------------------------------------------------------------
-sub write_lines {
-  my($fname, @lines) = @_;
-  open my $FILE, '>', $fname or err("Could not write to $fname");
-  print $FILE @lines;
-  close $FILE;
+  close $TSV or err("Cannot finish $fname: $!");
 }
 
 #----------------------------------------------------------------------
@@ -394,15 +429,16 @@ sub chunk_fasta {
     return unless defined $id;
     err("Duplicate sequence ID '$id' in input") if exists $contig_len{$id};
     my $len = length($seq);
+    $len or err("Empty sequence '$id'");
     $contig_len{$id} = $len;
     if ($len <= $step + $overlap) {
-      print $OUT ">${id}__0\n$seq\n";
+      print $OUT ">${id}__0\n$seq\n" or err("Cannot write $outfa: $!");
       $nchunks++;
     }
     else {
       for (my $i = 0; $i < $len; $i += $step) {
         my $sub = substr($seq, $i, $step + $overlap);
-        print $OUT ">${id}__${i}\n$sub\n";
+        print $OUT ">${id}__${i}\n$sub\n" or err("Cannot write $outfa: $!");
         $nchunks++;
       }
     }
@@ -420,8 +456,9 @@ sub chunk_fasta {
     }
   }
   $emit->();
-  close $IN;
-  close $OUT;
+  close $IN or err("Cannot close $infa: $!");
+  close $OUT or err("Cannot finish $outfa: $!");
+  $nchunks or err("No FASTA records in input");
   return ($nchunks, \%contig_len);
 }
 
@@ -430,7 +467,7 @@ sub write_gff {
   my($bedfile, $gfffile) = @_;
   my $rows = read_tsv($bedfile);
   open my $GFF, '>', $gfffile or err("Could not write to $gfffile");
-  print $GFF "##gff-version 3\n";
+  print $GFF "##gff-version 3\n" or err("Cannot write $gfffile: $!");
   my $n = 0;
   for my $r (@$rows) {
     $n++;
@@ -438,9 +475,9 @@ sub write_gff {
     print $GFF join("\t",
       $chr, "$EXE:$VERSION", 'prophage', $start + 1, $end,
       $hits, '.', '.', "ID=phage_$n;hits=$hits"
-    ), "\n";
+    ), "\n" or err("Cannot write $gfffile: $!");
   }
-  close $GFF;
+  close $GFF or err("Cannot finish $gfffile: $!");
 }
 
 #----------------------------------------------------------------------
@@ -456,9 +493,12 @@ sub setOptions {
     {OPT=>"check!",     VAR=>\&check_deps,               DESC=>"Check dependencies are installed"},
     {OPT=>"cpus=i",     VAR=>\$cpus,      DEFAULT=>1,    DESC=>"Number of CPUs to use (0=ALL)"},
     "DATABASE",
+    {OPT=>"dbinfo", VAR=>\$dbinfo, DESC=>"Print database information as JSON and exit"},
     {OPT=>"db=s",       VAR=>\$db,        DEFAULT=>$DBFILE, DESC=>"Diamond database of phage proteins"},
     {OPT=>"updatedb!",  VAR=>\$updatedb,  DEFAULT=>0,    DESC=>"Download and format latest phage database"},
     "OUTPUT",
+    {OPT=>"quiet", VAR=>\$quiet, DESC=>"Suppress phastaf progress messages"},
+    {OPT=>"json=s", VAR=>\$json, DESC=>"Write run summary to a new JSON file"},
     {OPT=>"outfmt=s",   VAR=>\$outfmt,    DEFAULT=>'bed', DESC=>"Output format: bed, gff, fasta"},
     {OPT=>"keepfiles!", VAR=>\$keepfiles, DEFAULT=>0,    DESC=>"Keep intermediate temp files"},
     "FILTERING",

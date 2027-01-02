@@ -28,7 +28,35 @@ setup() {
   [[ "$output" =~ "Using any2fasta" ]]
   [[ "$output" =~ "Using bedtools" ]]
   [[ "$output" =~ "Using diamond" ]]
-  [[ "$output" =~ "Using sort" ]]
+  [[ ! "$output" =~ "Using sort" ]]
+}
+
+@test "Relative database with spaces and apostrophe, quiet mode and summary" {
+  cd "$BATS_TEST_TMPDIR"
+  ln -s "$dir/../db/phastaf.dmnd" "user's db.dmnd"
+  printf '>sample\nACGTACGTACGTACGTACGTACGTACGTACGTACGTACGT\n' > sample.fa
+  run -0 --separate-stderr "$exe" --quiet --db "user's db.dmnd" --json summary.json sample.fa
+  [[ -z "$output" && "$stderr" != *'[phastaf]'* ]]
+  perl -MJSON::PP -0777 -ne 'my $r=decode_json($_); die unless $r->{genome_bp} == 40 && $r->{regions} == 0 && $r->{database}{sha256} =~ /^[a-f0-9]{64}$/' summary.json
+  run ! "$exe" --quiet --json summary.json sample.fa
+  [[ "$output" == *"already exists"* ]]
+}
+
+@test "Database identity is reported without a genome" {
+  run -0 --separate-stderr "$exe" --dbinfo
+  [[ "$output" == *"78f32aa07fc89b0014398bf16b4911195d1f248b939fd00be18b37c76dde64a6"* ]]
+}
+
+@test "Quiet mode still reports a missing database" {
+  run ! --separate-stderr "$exe" --quiet --dbinfo --db "$BATS_TEST_TMPDIR/missing"
+  [[ -z "$output" && "$stderr" == *"Not a database file"* ]]
+}
+
+@test "Failed update preserves the old database" {
+  db="$BATS_TEST_TMPDIR/current.dmnd"
+  echo original > "$db"
+  PHASTAF_DB_URL="file://$BATS_TEST_TMPDIR/missing" run ! "$exe" --updatedb --db "$db"
+  [[ "$(cat "$db")" == original ]]
 }
 
 @test "No parameters" {
@@ -181,6 +209,11 @@ setup() {
   PHASTAF_DB_URL="file://$faa" run -0 $exe --updatedb --cpus 1 --db "$newdb"
   [[ "$output" =~ "Updated database" ]]
   [[ -s "$newdb" ]]
+  run -0 --separate-stderr "$exe" --dbinfo --db "$newdb"
+  [[ "$output" == *'"source":"custom"'* && "$output" == *updated_utc* ]]
+  echo changed >> "$newdb"
+  run -0 --separate-stderr "$exe" --dbinfo --db "$newdb"
+  [[ "$output" == *'"source":"unknown"'* ]]
 }
 
 @test "Run on FASTA (AE004092.2.fna)" {
